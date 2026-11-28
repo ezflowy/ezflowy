@@ -215,3 +215,8 @@
 - The upgrade surfaced 22 latent findings that typed rules had been skipping. Fixed properly rather than silenced: 6 no-shadowed-variable (renamed shadowed locals in line.tsx, block.tsx, menu.ts, session.ts), 5 unnecessary semicolons after declarations (keyDefinitions, modes, functional, token_unfolder x2), 3 missing radix in parseInt calls (daily_notes).
 - Verified on Node 22.22.2: `npm run lint` zero warnings/findings; `npm run verify` passed TSLint, TypeScript, and all 269 Mocha tests; `npm run build` compiled successfully (493.58 kB JS, 12 kB CSS, no warnings).
 
+## Build tooling migration plan (2026-11-28)
+
+- `npm audit fix` was run: 86 -> 39 vulnerabilities. Remaining findings are all in react-scripts' pinned dev stack (webpack-dev-server/sockjs/uuid/webpack-dev-middleware); the only `--force` fix is `react-scripts@0.0.0` (broken stub) — do not run it.
+- Roadmap documented in `docs/roadmap.md`: Phase 1 migrates react-scripts -> Vite (keep `build/` outDir so Dockerfile/prod.ts unchanged; move index.html to root; `REACT_APP_SERVER_CONFIG` -> `VITE_SERVER_CONFIG` in `src/assets/ts/constants.ts` and Dockerfile; `react-app-env.d.ts` -> `vite-env.d.ts`; scripts `start`->`vite`, `build`->`vite build`). Phase 2 is a separate React 17 -> 18/19 bump (react-color is React-17-only and unmaintained — needs a deliberate replace/override decision; React 19 removes defaultProps on function components).
+- Mocha tests, TSLint, tsc do NOT depend on react-scripts; they survive Phase 1 untouched.
