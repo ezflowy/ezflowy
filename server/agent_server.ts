@@ -41,16 +41,16 @@ export function commandFor(message: RunMessage): {command: string, args: Array<s
     return {command: 'codex', args: ['exec', '--dangerously-bypass-approvals-and-sandbox', '--json', '-C', message.cwd, '-']};
   }
   if (message.provider === 'cursor') {
-    const args = ['-p', '--output-format', 'stream-json'];
+    const cursorArgs = ['-p', '--output-format', 'stream-json'];
     if (!message.resumeId) {
       const name = cursorSessionName(message.prompt);
-      if (name) { args.push('--name', name); }
+      if (name) { cursorArgs.push('--name', name); }
     }
     if (message.resumeId) {
-      args.push('--resume', message.resumeId);
+      cursorArgs.push('--resume', message.resumeId);
     }
-    args.push(message.prompt);
-    return {command: 'cursor-agent', args};
+    cursorArgs.push(message.prompt);
+    return {command: 'cursor-agent', args: cursorArgs};
   }
   const args = message.resumeId ? ['--resume', message.resumeId] : [];
   args.push('chat', '-q', message.prompt, '--format', 'stream-json');

@@ -158,9 +158,9 @@ describe('LLM Agent plugin', function() {
     const input = '\r\n \t\r\n  Hello\r\n\r\n \t\n    World\n\n';
     const expected = '  Hello\n    World';
     for (let split = 0; split <= input.length; split++) {
-      const state: AgentTextState = {started: false, lineStarted: false, pending: ''};
+      const chunkState: AgentTextState = {started: false, lineStarted: false, pending: ''};
       const chunks = ['', input.slice(0, split), '', input.slice(split), ''];
-      assert.equal(chunks.map(chunk => filterAgentText(chunk, state)).join(''), expected);
+      assert.equal(chunks.map(chunk => filterAgentText(chunk, chunkState)).join(''), expected);
     }
     const state: AgentTextState = {started: false, lineStarted: false, pending: ''};
     assert.equal(input.split('').map(char => filterAgentText(char, state)).join(''), expected);
