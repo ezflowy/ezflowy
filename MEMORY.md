@@ -220,3 +220,11 @@
 - `npm audit fix` was run: 86 -> 39 vulnerabilities. Remaining findings are all in react-scripts' pinned dev stack (webpack-dev-server/sockjs/uuid/webpack-dev-middleware); the only `--force` fix is `react-scripts@0.0.0` (broken stub) — do not run it.
 - Roadmap documented in `docs/roadmap.md`: Phase 1 migrates react-scripts -> Vite (keep `build/` outDir so Dockerfile/prod.ts unchanged; move index.html to root; `REACT_APP_SERVER_CONFIG` -> `VITE_SERVER_CONFIG` in `src/assets/ts/constants.ts` and Dockerfile; `react-app-env.d.ts` -> `vite-env.d.ts`; scripts `start`->`vite`, `build`->`vite build`). Phase 2 is a separate React 17 -> 18/19 bump (react-color is React-17-only and unmaintained — needs a deliberate replace/override decision; React 19 removes defaultProps on function components).
 - Mocha tests, TSLint, tsc do NOT depend on react-scripts; they survive Phase 1 untouched.
+
+## Upstream pull (2026-11-28)
+
+- Merged `upstream/master` (42462c4 "Document Vite migration roadmap and audit fix state") with `git pull --no-rebase upstream master`; no rebase used.
+- Conflict in `MEMORY.md` (HEAD side empty at the hunk): kept local master's more complete ezflowy-adapted line repaint section and upstream's non-overlapping "Build tooling migration plan" section; upstream's redundant vimflowy-variant "Line repaint tests" section was dropped.
+- `package-lock.json` auto-merged cleanly (3879-line lockfile churn, 86 -> 39 audit findings); `docs/roadmap.md` added.
+- After merge: `npm install --legacy-peer-deps` (51 added / 167 removed / 151 changed), `npm run build` compiled successfully (518.31 kB gzip JS, 12.6 kB CSS), `npm test` 293 passing.
+- Merged and pushed to `origin/master` as `33c5906`.
