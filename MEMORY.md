@@ -181,3 +181,14 @@
 - The title comes from the new exported `cursorSessionName(prompt)` helper: first nonblank prompt line, whitespace collapsed, truncated to 60 chars with `...`. Blank prompts skip the flag.
 - `--name` is third-party-documented (the official Cursor CLI parameters page does not list it); the flag also appears in the Cursor app bundle. `cursor-agent` was not on this shell's PATH, so live verification against the installed binary remains pending. Restart the bridge after updating.
 - Regression coverage in `test/tests/llm_agent.ts` checks fresh args (name + prompt), resume args (no name), truncation, and blank prompts. `npm run verify`-equivalent passed: TSLint, `tsc --noEmit`, and 286 Mocha tests (one pre-existing unrelated failure in line_repaint — also fails on the clean tree).
+
+## LLM Agent streaming render fix (2026-11-28)
+
+- Long agent responses burned CPU because every repaint rewrote every response row on every streamed chunk; the plugin kept rendering after the LLM finished; hidden tabs got starved (setTimeout throttling); and fresh data was lost when the tab froze or crashed.
+- The render loop in `src/plugins/llm_agent/index.ts` now tracks `renderedLines` and writes only rows whose text actually changed per repaint, so long responses no longer re-write every row per chunk.
+- At most one render runs at a time; a render requested while one is in flight sets `renderPending` and collapses into a single re-render of the latest text when the in-flight one settles, replacing the unbounded `renderQueue` chain.
+- `scheduleRender` returns early once the run is finished, so the plugin stops streaming work when the bridge sends `done`. `finish()` clears the pending timer, waits for any in-flight render, then writes the final state (response, status line, resume node) directly.
+- In hidden tabs, `scheduleRender` renders immediately instead of waiting on a throttled `setTimeout`; each render is cheap now, so background tabs keep the outline fresh.
+- `visibilitychange` (hidden) and `pagehide` handlers flush pending renders so the last known state is written before the tab freezes or dies. Listeners are removed in `finish()`. A real crash cannot be caught client-side; the last written state is the durable part.
+- Render and finalize errors are logged via `src/shared/utils/logger.ts` instead of being silently swallowed.
+- Validation under Node 22.22.2: `npm run verify` passed (TSLint, TypeScript, 286 Mocha tests — one pre-existing unrelated line_repaint failure, also failing on the clean tree); targeted ESLint clean; `git diff --check` clean. Live browser streaming and crash behavior were not independently tested.

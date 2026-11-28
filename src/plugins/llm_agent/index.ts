@@ -1,6 +1,7 @@
 import { agentResponseLines } from '../../shared/agent_output';
 import Path from '../../assets/ts/path';
 import { PluginApi, registerPlugin } from '../../assets/ts/plugins';
+import logger from '../../shared/utils/logger';
 import './index.sass';
 
 type Provider = 'codex' | 'cursor' | 'hermes';
@@ -199,54 +200,105 @@ registerPlugin({
     const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     let response = '';
     let sessionId = resume ? resume.sessionId : '';
+    let finished = false;
+    // Incremental render state: only rows whose text actually changed are
+    // written per repaint, so long responses don't re-write every row on
+    // every streamed chunk. At most one render runs at a time; a render
+    // requested while one is in flight is coalesced into a single re-render
+    // of the latest text when the in-flight one settles.
+    const renderedLines: Array<string> = ['…'];
     let lastRender = 0;
     let pendingRender: number | null = null;
-    let renderQueue = Promise.resolve();
+    let renderInFlight = false;
+    let renderPending = false;
+    let renderPromise: Promise<void> = Promise.resolve();
     const render = () => {
-      pendingRender = null; lastRender = Date.now();
+      if (renderInFlight) { renderPending = true; return; }
+      pendingRender = null;
+      lastRender = Date.now();
+      renderInFlight = true;
       const snapshot = response;
-      renderQueue = renderQueue.then(async () => {
-        const content = agentResponseLines(snapshot);
-        const lines = content.length ? content : ['…'];
-        if (responseRows.length > lines.length) {
-          await session.bypassEditLocks(async () => {
-            await session.delBlocks(responsePath.row, lines.length, responseRows.length - lines.length, {noSave: true});
-          });
-          responseRows.splice(lines.length);
+      renderPromise = (async () => {
+        try {
+          const content = agentResponseLines(snapshot);
+          const lines = content.length ? content : ['…'];
+          if (responseRows.length > lines.length) {
+            await session.bypassEditLocks(async () => {
+              await session.delBlocks(responsePath.row, lines.length, responseRows.length - lines.length, {noSave: true});
+            });
+            responseRows.splice(lines.length);
+            renderedLines.splice(lines.length);
+          }
+          while (responseRows.length < lines.length) {
+            const added = await session.bypassEditLocks(
+              async () => await session.addBlocks(responsePath, -1, [''])
+            );
+            responseRows.push(added[0]);
+            renderedLines.push('');
+            if (outputLocked) { session.extendEditLock(outputLock, added.map(path => path.row)); }
+          }
+          for (let i = 0; i < lines.length; i++) {
+            if (lines[i] !== renderedLines[i]) {
+              await setText(api, responseRows[i], lines[i]);
+              renderedLines[i] = lines[i];
+            }
+          }
+        } catch (error) {
+          logger.error('LLM Agent render failed', error);
+        } finally {
+          renderInFlight = false;
+          if (renderPending && !finished) {
+            renderPending = false;
+            scheduleRender();
+          }
         }
-        while (responseRows.length < lines.length) {
-          const added = await session.bypassEditLocks(
-            async () => await session.addBlocks(responsePath, -1, [''])
-          );
-          responseRows.push(added[0]);
-          if (outputLocked) { session.extendEditLock(outputLock, added.map(path => path.row)); }
-        }
-        for (let i = 0; i < lines.length; i++) {
-          await setText(api, responseRows[i], lines[i]);
-        }
-      });
+      })();
     };
     const scheduleRender = () => {
-      if (Date.now() - lastRender > 75) {
+      if (finished) { return; }
+      if (renderInFlight) { renderPending = true; return; }
+      // Hidden tabs throttle setTimeout, which starved the outline of updates.
+      // Render immediately there instead; each render is cheap now because only
+      // changed rows are written.
+      if (document.visibilityState === 'hidden' || Date.now() - lastRender > 75) {
         render();
       } else if (pendingRender == null) {
         pendingRender = window.setTimeout(render, 75);
       }
     };
+    const flushRender = () => {
+      if (pendingRender != null) {
+        window.clearTimeout(pendingRender);
+        pendingRender = null;
+      }
+      render();
+    };
+    // Keep the outline fresh when the tab is about to freeze or vanish.
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') { flushRender(); }
+    };
+    const onPageHide = () => { flushRender(); };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    const removeFlushListeners = () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+    };
     socket.onopen = () => socket.send(JSON.stringify({
       type: 'run', requestId, provider, prompt: source, cwd: settings.cwd, token: settings.bridgeToken,
       resumeId: resume ? resume.sessionId : undefined,
     }));
-    let finished = false;
     const finish = async (code: number, error: string) => {
       if (finished) { return; }
       finished = true;
       try {
-        if (pendingRender != null) { window.clearTimeout(pendingRender); }
+        if (pendingRender != null) { window.clearTimeout(pendingRender); pendingRender = null; }
         const completion = agentCompletion(response, code, error, sessionId);
         response = completion.response;
+        // Wait for any in-flight render, then write the final state.
+        if (renderInFlight) { await renderPromise; }
         render();
-        await renderQueue;
+        await renderPromise;
         await setText(api, statusPath, `Agent status [${code === 0 ? 'done' : 'error'} · ${provider}]`);
         if (sessionId) {
           await api.setData(resumeSettingsKey({provider, sessionId}), {cwd: settings.cwd});
@@ -259,7 +311,10 @@ registerPlugin({
             }]);
           });
         }
+      } catch (error) {
+        logger.error('LLM Agent finalize failed', error);
       } finally {
+        removeFlushListeners();
         releaseOutputLock();
         socket.close();
       }
