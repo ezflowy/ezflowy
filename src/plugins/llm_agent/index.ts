@@ -4,12 +4,16 @@ import { PluginApi, registerPlugin } from '../../assets/ts/plugins';
 import logger from '../../shared/utils/logger';
 import './index.sass';
 
-type Provider = 'codex' | 'cursor' | 'hermes';
-type Settings = { provider: Provider, bridgeUrl: string, bridgeToken: string, cwd: string };
-type ResumeInfo = { provider: Provider, sessionId: string };
+export type Provider = 'codex' | 'cursor' | 'hermes';
+export type Settings = { provider: Provider, bridgeUrl: string, bridgeToken: string, cwd: string };
+export type ResumeInfo = { provider: Provider, sessionId: string };
 
 function resumeSettingsKey(resume: ResumeInfo): string {
   return `resume:${resume.provider}:${resume.sessionId}`;
+}
+
+export function resolveResume(resume: ResumeInfo | null, provider: Provider): ResumeInfo | null {
+  return resume && resume.provider === provider ? resume : null;
 }
 
 export async function agentRunSettings(api: PluginApi, resume: ResumeInfo | null): Promise<Settings> {
@@ -50,15 +54,16 @@ async function getSettings(api: PluginApi): Promise<Settings> {
   const settings = await api.getData('settings', {
     provider: 'codex', bridgeUrl: 'ws://127.0.0.1:7331', bridgeToken: '', cwd: '',
   });
+  const saved = settings.provider;
   return {
-    provider: settings.provider || 'codex',
+    provider: ['codex', 'cursor', 'hermes'].includes(saved) ? saved : 'codex',
     bridgeUrl: settings.bridgeUrl || 'ws://127.0.0.1:7331',
     bridgeToken: settings.bridgeToken || '',
     cwd: settings.cwd || '',
   };
 }
 
-function settingsDialog(settings: Settings): Promise<Settings | null> {
+export function settingsDialog(settings: Settings, options: {disableProvider?: boolean} = {}): Promise<Settings | null> {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'llm-agent-settings__overlay';
@@ -83,7 +88,16 @@ function settingsDialog(settings: Settings): Promise<Settings | null> {
       provider.appendChild(option);
     });
     provider.value = settings.provider;
-    addField('Agent', provider);
+    if (options.disableProvider) {
+      provider.disabled = true;
+      const hint = document.createElement('p');
+      hint.className = 'llm-agent-settings__hint';
+      hint.textContent = 'Agent is fixed while resuming a saved session.';
+      addField('Agent', provider);
+      form.appendChild(hint);
+    } else {
+      addField('Agent', provider);
+    }
     const bridge = document.createElement('input');
     bridge.type = 'url'; bridge.value = settings.bridgeUrl;
     addField('Agent bridge WebSocket', bridge);
@@ -113,7 +127,11 @@ function settingsDialog(settings: Settings): Promise<Settings | null> {
         bridgeToken: bridgeToken.value.trim(), cwd: cwd.value.trim(),
       });
     };
-    provider.focus();
+    if (options.disableProvider) {
+      bridge.focus();
+    } else {
+      provider.focus();
+    }
   });
 }
 
@@ -171,11 +189,17 @@ registerPlugin({
     const source = await buildAgentPrompt(sourcePath, session.document);
     if (!source) { session.showMessage('Enter an agent prompt in this node first', {text_class: 'error'}); return; }
     const resume = await findResume(sourcePath, api);
-    const configured = await settingsDialog(await agentRunSettings(api, resume));
+    const configured = await settingsDialog(await agentRunSettings(api, resume), {disableProvider: Boolean(resume)});
     if (!configured) { return; }
-    await api.setData('settings', configured);
+    // Saving a resume must not overwrite the user's preferred default provider.
+    const savedSettings = await getSettings(api);
+    const settingsToSave = resume ? {...configured, provider: savedSettings.provider} : configured;
+    await api.setData('settings', settingsToSave);
     const settings = configured;
-    const provider = resume ? resume.provider : settings.provider;
+    const provider = settings.provider;
+    // A resume session belongs to the provider that created it; the dialog
+    // disables Agent while resuming, so this only guards against stale paths.
+    const resumeSession = resolveResume(resume, provider);
     const outputIndex = (await session.document.getChildren(sourcePath)).length;
     const rows = await session.addBlocks(sourcePath, outputIndex, [
       {text: `Agent status [starting · ${provider}]`},
@@ -199,7 +223,7 @@ registerPlugin({
     const socket = new WebSocket(settings.bridgeUrl);
     const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     let response = '';
-    let sessionId = resume ? resume.sessionId : '';
+    let sessionId = resumeSession ? resumeSession.sessionId : '';
     let finished = false;
     // Incremental render state: only rows whose text actually changed are
     // written per repaint, so long responses don't re-write every row on
@@ -286,7 +310,7 @@ registerPlugin({
     };
     socket.onopen = () => socket.send(JSON.stringify({
       type: 'run', requestId, provider, prompt: source, cwd: settings.cwd, token: settings.bridgeToken,
-      resumeId: resume ? resume.sessionId : undefined,
+      resumeId: resumeSession ? resumeSession.sessionId : undefined,
     }));
     const finish = async (code: number, error: string) => {
       if (finished) { return; }

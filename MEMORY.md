@@ -192,3 +192,11 @@
 - `visibilitychange` (hidden) and `pagehide` handlers flush pending renders so the last known state is written before the tab freezes or dies. Listeners are removed in `finish()`. A real crash cannot be caught client-side; the last written state is the durable part.
 - Render and finalize errors are logged via `src/shared/utils/logger.ts` instead of being silently swallowed.
 - Validation under Node 22.22.2: `npm run verify` passed (TSLint, TypeScript, 286 Mocha tests — one pre-existing unrelated line_repaint failure, also failing on the clean tree); targeted ESLint clean; `git diff --check` clean. Live browser streaming and crash behavior were not independently tested.
+
+## LLM Agent provider selection and resume dialog (2026-11-28)
+
+- The per-run dialog pick is now authoritative for new sessions: `provider` comes from `settings.provider` (the dialog's pick), and resume is only applied when `resume.provider === provider` (exported `resolveResume`, also guards stale paths).
+- While resuming, the Agent combo is read-only (`settingsDialog(settings, {disableProvider: true})`): disabled select plus a hint line, focus moves to the bridge URL field, and the saved session always uses the provider that created it. Saving a resume no longer overwrites the configured default provider — the saved settings keep the previously configured default while the runtime resume uses the session provider.
+- `getSettings` now validates the saved provider: values outside `['codex','cursor','hermes']` fall back to `codex` instead of submitting an empty provider to the bridge.
+- `settingsDialog` and the `Provider`/`Settings`/`ResumeInfo` types are exported; regression coverage in `test/tests/llm_agent.ts` uses jsdom (no type declarations — required via `require` with a tslint disable) for a fresh-session pick (hermes → codex) and the read-only resumed-provider case, plus `resolveResume` unit tests.
+- Validation under Node 22.22.2: `npm run verify` passed (TSLint, TypeScript, 289 Mocha tests — one pre-existing unrelated line_repaint failure, also failing on the clean tree); targeted ESLint clean; `git diff --check` clean. Live browser behavior was not independently tested.

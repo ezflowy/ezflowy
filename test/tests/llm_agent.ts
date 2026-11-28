@@ -1,11 +1,17 @@
 import { strict as assert } from 'assert';
 import { agentResponseLines, filterAgentText, AgentTextState } from '../../src/shared/agent_output';
+// jsdom ships no type declarations; use it loosely.
+// tslint:disable-next-line:no-var-requires
+const { JSDOM } = require('jsdom');
 import { DocumentStore } from '../../src/assets/ts/datastore';
 import Document from '../../src/assets/ts/document';
 import Path from '../../src/assets/ts/path';
 import { PluginApi } from '../../src/assets/ts/plugins';
 import { InMemory } from '../../src/shared/data_backend';
-import { agentCompletion, agentRunSettings, buildAgentPrompt, llmAgentMappings } from '../../src/plugins/llm_agent';
+import {
+  agentCompletion, agentRunSettings, buildAgentPrompt, llmAgentMappings,
+  resolveResume, settingsDialog,
+} from '../../src/plugins/llm_agent';
 import { commandFor, stripLeadingBlankLines, cursorSessionName } from '../../server/agent_server';
 
 describe('LLM Agent plugin', function() {
@@ -27,6 +33,14 @@ describe('LLM Agent plugin', function() {
     assert.deepEqual(await agentRunSettings(api, {provider: 'hermes', sessionId: 'legacy-session'}), {
       ...settings, provider: 'hermes',
     });
+  });
+
+  it('keeps the resume only when the dialog provider matches it', function() {
+    const resume = {provider: 'hermes' as const, sessionId: 'saved-session'};
+    assert.deepEqual(resolveResume(resume, 'hermes'), resume);
+    assert.equal(resolveResume(resume, 'codex'), null);
+    assert.equal(resolveResume(resume, 'cursor'), null);
+    assert.equal(resolveResume(null, 'codex'), null);
   });
 
   it('includes descendants when only the selected node is an Agent resume node', async function() {
@@ -198,5 +212,53 @@ describe('LLM Agent plugin', function() {
     assert.equal(cursorSessionName('\n\n  a long line of text that keeps going and going and going and going\n'),
       'a long line of text that keeps going and going and going...');
     assert.equal(cursorSessionName('   '), '');
+  });
+});
+
+describe('LLM Agent settings dialog', function() {
+  let savedGlobals: {document: any, window: any};
+  let dom: any;
+
+  beforeEach(function() {
+    savedGlobals = {document: (global as any).document, window: (global as any).window};
+    dom = new JSDOM('<!doctype html><html><body></body></html>');
+    (global as any).document = dom.window.document;
+    (global as any).window = dom.window;
+  });
+
+  afterEach(function() {
+    (global as any).document = savedGlobals.document;
+    (global as any).window = savedGlobals.window;
+  });
+
+  function submit(): void {
+    const form = dom.window.document.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new dom.window.Event('submit', {bubbles: true, cancelable: true}));
+  }
+
+  it('lets a new-session user pick the provider', async function() {
+    const result = settingsDialog({provider: 'hermes', bridgeUrl: 'ws://127.0.0.1:7331', bridgeToken: 't', cwd: '/tmp/repo'});
+    const doc = dom.window.document;
+    const select = doc.querySelector('select') as HTMLSelectElement;
+    assert.equal(select.value, 'hermes');
+    assert.equal(select.disabled, false);
+    select.value = 'codex';
+    submit();
+    const settings = await result;
+    assert.equal(settings!.provider, 'codex');
+  });
+
+  it('keeps the resumed provider read-only while resuming', async function() {
+    const result = settingsDialog(
+      {provider: 'hermes', bridgeUrl: 'ws://127.0.0.1:7331', bridgeToken: 't', cwd: '/tmp/repo'},
+      {disableProvider: true});
+    const doc = dom.window.document;
+    const select = doc.querySelector('select') as HTMLSelectElement;
+    assert.equal(select.disabled, true);
+    assert.equal(select.value, 'hermes');
+    assert.ok(doc.querySelector('.llm-agent-settings__hint'));
+    submit();
+    const settings = await result;
+    assert.equal(settings!.provider, 'hermes');
   });
 });
