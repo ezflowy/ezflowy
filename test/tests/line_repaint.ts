@@ -11,6 +11,56 @@ function assertEqual(actual: unknown, expected: unknown) {
   }
 }
 
+describe('block repaint', function() {
+  function makeProps(session: InMemorySession) {
+    return {
+      session,
+      editLocksVersion: 0,
+      path: Path.root(),
+      cached: null,
+      cursorsTree: new CursorsInfoTree(Path.rootRow()),
+      cursorBetween: false,
+      onCharClick: undefined,
+      onLineClick: undefined,
+      onBulletClick: undefined,
+      topLevel: true,
+      fetchData: () => undefined,
+    };
+  }
+
+  it('repaints the block when the palette changes', function() {
+    const session = new InMemorySession();
+    const props = makeProps(session);
+    const component = new BlockComponent(props);
+    component.render();
+
+    session.clientStore.setClientSetting('themeMode', 'dark');
+    assertEqual(component.shouldComponentUpdate(props), true);
+  });
+
+  it('skips the block when nothing changed', function() {
+    const session = new InMemorySession();
+    const props = makeProps(session);
+    const component = new BlockComponent(props);
+    component.render();
+
+    assertEqual(component.shouldComponentUpdate(props), false);
+  });
+
+  it('skips the block when only unrelated props change identity', function() {
+    const session = new InMemorySession();
+    const props = makeProps(session);
+    const component = new BlockComponent(props);
+    component.render();
+
+    const nextProps = Object.assign({}, props, {
+      cursorsTree: new CursorsInfoTree(Path.rootRow()),
+      fetchData: () => undefined,
+    });
+    assertEqual(component.shouldComponentUpdate(nextProps), false);
+  });
+});
+
 describe('outline text repaint notifications', function() {
   it('refreshes existing rows on replacement and streaming, and unsubscribes on unmount', async function() {
     const session = new InMemorySession();
@@ -111,6 +161,7 @@ describe('outline edit lock repaint', function() {
     try {
       const initial = rootProps();
       const block = new BlockComponent(initial);
+      block.render();
       assertEqual(block.shouldComponentUpdate(rootProps()), false);
       const token = session.acquireEditLock([response.row]);
       const locked = rootProps();
@@ -125,7 +176,9 @@ describe('outline edit lock repaint', function() {
       assertEqual(released.cached === locked.cached, true);
       assertEqual(lockedBlock.shouldComponentUpdate(released), true);
       assertEqual(session.isRowEditLocked(response.row), false);
-      assertEqual(new BlockComponent(released).shouldComponentUpdate(rootProps()), false);
+      const releasedBlock = new BlockComponent(released);
+      releasedBlock.render();
+      assertEqual(releasedBlock.shouldComponentUpdate(rootProps()), false);
     } finally {
       component.componentWillUnmount();
     }

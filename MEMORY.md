@@ -200,3 +200,10 @@
 - `getSettings` now validates the saved provider: values outside `['codex','cursor','hermes']` fall back to `codex` instead of submitting an empty provider to the bridge.
 - `settingsDialog` and the `Provider`/`Settings`/`ResumeInfo` types are exported; regression coverage in `test/tests/llm_agent.ts` uses jsdom (no type declarations — required via `require` with a tslint disable) for a fresh-session pick (hermes → codex) and the read-only resumed-provider case, plus `resolveResume` unit tests.
 - Validation under Node 22.22.2: `npm run verify` passed (TSLint, TypeScript, 289 Mocha tests — one pre-existing unrelated line_repaint failure, also failing on the clean tree); targeted ESLint clean; `git diff --check` clean. Live browser behavior was not independently tested.
+
+## Line repaint tests super-set and fix (2026-11-28)
+
+- `test/tests/line_repaint.ts` now covers both the original palette/identity block repaint tests and the outline streaming/edit-lock suites. The three original tests were ported from the vimflowy variant (same names), adapted to ezflowy's `BlockProps` (adds `editLocksVersion`) and shared `assertEqual`/`InMemorySession` helpers.
+- Fixed a pre-existing failure in the "invalidates unchanged blocks on lock acquisition and release" test: freshly constructed `BlockComponent`s were asserted via `shouldComponentUpdate` without first calling `render()`, leaving `renderedTheme` as `''` so the first check always returned true. The test now calls `render()` before each assertion, matching the convention used by the palette tests. The failure pre-dated this change (verified on the clean tree).
+- `docs/rendering.md` documents the three suites: block repaint (palette/identity), outline text repaint notifications (`lineChanged`), and outline edit lock repaint (`editLocksChanged`, cue clearing on release, `editLocksVersion` propagation).
+- Verified under Node 22.22.2: `npm test` passed (293 Mocha tests, up from 289 with one failing), `npm run typecheck` clean.

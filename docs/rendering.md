@@ -43,3 +43,49 @@ A real crash (tab killed, OS reclaim) cannot be caught client-side — no
 JavaScript runs. The flush guarantees the last known state is written before
 the tab goes away, but anything in flight beyond that is lost; the durable part
 is the state persisted before the flush.
+
+## Test coverage: test/tests/line_repaint.ts
+
+The repaint path is covered by three suites in `test/tests/line_repaint.ts`.
+They drive the real session/document/component code without a browser DOM:
+`InMemorySession` provides a document with an in-memory cache, and the
+component's `update()` is stubbed to observe the cache the way the outline
+would render it, instead of mounting a React tree into a document.
+
+### Block repaint (palette / identity)
+
+The three original tests pin the `BlockComponent.shouldComponentUpdate`
+contract: a block repaints when the palette changes (`themeMode` flips the
+resolved palette, which `themeSignature` reads), and skips when nothing
+changed or when only unrelated props (a fresh `CursorsInfoTree`, a fresh
+`fetchData` closure) change identity. Identity checks are deliberately
+insensitive to props the render path ignores.
+
+### Outline text repaint notifications
+
+`session.document.setLine()` persists the row and emits `lineChanged`; the
+SessionComponent subscribes to that event and repaints. This test asserts that
+replacement and incremental streaming (`'H'` → `'Hi'`) both trigger repaints of
+existing rows, that the children list is reused rather than re-created, and
+that after unmount the listener is removed — a late `setLine` does not reach
+the component.
+
+### Outline edit lock repaint
+
+While an agent run holds an edit lock, the affected rows render with a
+locked cue (`node-text--locked` class and `aria-readonly`) and the blocks
+must not update. The two tests here pin the lock lifecycle:
+
+- Acquiring a lock flips the cue on every locked row (including nested rows)
+  while unrelated siblings stay unlocked; releasing the lock repaints every
+  mounted row even though no text or cursor changed.
+- The lock revision (`editLocksVersion`) must reach nested blocks even when
+  their cached rows are unchanged: `shouldComponentUpdate` returns true after
+  acquisition and release, stays referentially stable on the cached object
+  across release, and settles back to false once the component has re-rendered
+  against the released props.
+
+Together the suites cover the two notification paths the outline depends on —
+`lineChanged` for text, `editLocksChanged` for lock state — and the memoization
+rules that keep unchanged rows cheap while still guaranteeing a repaint when
+anything visible changes.
