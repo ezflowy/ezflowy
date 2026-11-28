@@ -222,7 +222,7 @@ export default class SessionComponent extends React.Component<Props, State> {
     }
 
     let onCrumbClick: ((...args: any[]) => void) | undefined = undefined;
-    if (mode === 'NORMAL') {
+    if (mode === 'NORMAL' || mode === 'INSERT') {
       onCrumbClick = this.onCrumbClick;
     }
 

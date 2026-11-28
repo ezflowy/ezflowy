@@ -162,3 +162,15 @@
 - `datastore.ts` resolves Light and Dark using the existing Default and Dark palettes. Clients with previously saved theme colors migrate to Custom colors to preserve their appearance. Editing a color snapshots the visible palette before switching to Custom colors; switching between modes retains the custom palette. Existing presets, theme import/export, and the color editor remain available.
 - `AppComponent` subscribes to system appearance changes and removes its listener on unmount. It also updates page colors, native control color scheme, and CSS variables for form controls. `BlockComponent` compares a palette signature so its render optimization does not leave existing rows in the previous theme.
 - Regression coverage in `test/tests/themes.ts` checks system preference changes, explicit overrides, persistence, legacy palette preservation, and custom edits across mode switches. On Node 22.22.2, `npm run verify` passed TSLint, TypeScript, and all 268 tests; ESLint on changed TypeScript files and `git diff --check` passed; `CI=true npm run build` compiled successfully. Visual browser verification remains unconfirmed because the browser access host was unavailable.
+
+## Strikethrough keybinding fix (2026-11-28)
+
+- The Todo plugin now toggles strikethrough with Ctrl+Enter or Cmd+Enter (meta+enter) in NORMAL, INSERT, and VISUAL_LINE modes.
+- Previously NORMAL mode had only ctrl+enter, and the INSERT binding was written as `[['ctrl+enter', 'meta+enter']]`, which actually registered a two-key sequence (ctrl+enter then meta+enter) and hung the key handler waiting for the second key. Binding format is one array per key sequence: `[['ctrl+enter'], ['meta+enter']]`.
+- Regression coverage in `test/tests/todo.ts` exercises meta+enter in NORMAL and INSERT and in VISUAL_LINE. `npm run verify` passed (TSLint, TypeScript, 269 Mocha tests).
+
+## Page breadcrumbs in edit mode (2026-11-28)
+
+- Page-top ancestor breadcrumbs, including Home, now navigate in INSERT (edit) mode as well as NORMAL mode. `SessionComponent` supplies its existing `onCrumbClick` handler in both modes; navigation continues to use `session.zoomInto()`, save, and rerender.
+- Search-result breadcrumbs remain informational and non-clickable.
+- Verified on Node 22.22.2: `npm run verify` passed TSLint, TypeScript, and all 269 Mocha tests; ESLint on the changed component and `git diff --check` passed. Browser interaction was not independently checked.
