@@ -59,7 +59,9 @@ These options were checked against the installed CLI help. See the
 ### Cursor
 
 The bridge starts `cursor-agent -p --output-format stream-json` and adds
-`--resume SESSION_ID` for follow-ups. Cursor documents history and direct
+`--name <first prompt line>` for fresh sessions so the chat is titled after
+the prompt instead of "New Agent"; follow-ups use `--resume SESSION_ID`
+without `--name`. Cursor documents history and direct
 resume commands:
 
 ```sh
@@ -67,7 +69,6 @@ cursor-agent ls
 cursor-agent --resume SESSION_ID
 ```
 
-The invocation follows the [Cursor CLI documentation](https://docs.cursor.com/en/cli/overview).
 Local persistence and history visibility have not been verified: `cursor-agent`
 was unavailable in the shell used for the check. Ensure it is on the bridge's
 `PATH`. This describes CLI history; visibility in the Cursor editor was not

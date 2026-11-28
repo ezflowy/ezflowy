@@ -174,3 +174,10 @@
 - Page-top ancestor breadcrumbs, including Home, now navigate in INSERT (edit) mode as well as NORMAL mode. `SessionComponent` supplies its existing `onCrumbClick` handler in both modes; navigation continues to use `session.zoomInto()`, save, and rerender.
 - Search-result breadcrumbs remain informational and non-clickable.
 - Verified on Node 22.22.2: `npm run verify` passed TSLint, TypeScript, and all 269 Mocha tests; ESLint on the changed component and `git diff --check` passed. Browser interaction was not independently checked.
+
+## Cursor session titles (2026-11-28)
+
+- Cursor chats created through the bridge were always titled "New Agent". `server/agent_server.ts` now adds `--name <title>` to fresh `cursor-agent` invocations (never to resumed runs, which keep their existing title).
+- The title comes from the new exported `cursorSessionName(prompt)` helper: first nonblank prompt line, whitespace collapsed, truncated to 60 chars with `...`. Blank prompts skip the flag.
+- `--name` is third-party-documented (the official Cursor CLI parameters page does not list it); the flag also appears in the Cursor app bundle. `cursor-agent` was not on this shell's PATH, so live verification against the installed binary remains pending. Restart the bridge after updating.
+- Regression coverage in `test/tests/llm_agent.ts` checks fresh args (name + prompt), resume args (no name), truncation, and blank prompts. `npm run verify`-equivalent passed: TSLint, `tsc --noEmit`, and 286 Mocha tests (one pre-existing unrelated failure in line_repaint — also fails on the clean tree).

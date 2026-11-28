@@ -6,7 +6,7 @@ import Path from '../../src/assets/ts/path';
 import { PluginApi } from '../../src/assets/ts/plugins';
 import { InMemory } from '../../src/shared/data_backend';
 import { agentCompletion, agentRunSettings, buildAgentPrompt, llmAgentMappings } from '../../src/plugins/llm_agent';
-import { commandFor, stripLeadingBlankLines } from '../../server/agent_server';
+import { commandFor, stripLeadingBlankLines, cursorSessionName } from '../../server/agent_server';
 
 describe('LLM Agent plugin', function() {
   it('prefills resume settings from the session while retaining current bridge credentials', async function() {
@@ -176,5 +176,27 @@ describe('LLM Agent plugin', function() {
     assert.deepEqual(resume.args, [
       'exec', '--dangerously-bypass-approvals-and-sandbox', 'resume', '--json', 'session-123', '-',
     ]);
+  });
+
+  it('names fresh Cursor sessions after the first prompt line and leaves resumed sessions unchanged', function() {
+    const fresh = commandFor({
+      type: 'run', requestId: 'r1', provider: 'cursor',
+      prompt: 'Fix the failing tests\n- more details', cwd: '/tmp/repo', token: 't',
+    });
+    assert.equal(fresh.command, 'cursor-agent');
+    assert.deepEqual(fresh.args, [
+      '-p', '--output-format', 'stream-json', '--name', 'Fix the failing tests',
+      'Fix the failing tests\n- more details',
+    ]);
+    const resume = commandFor({
+      type: 'run', requestId: 'r2', provider: 'cursor', prompt: 'again', cwd: '/tmp/repo',
+      resumeId: 'session-123', token: 't',
+    });
+    assert.deepEqual(resume.args, [
+      '-p', '--output-format', 'stream-json', '--resume', 'session-123', 'again',
+    ]);
+    assert.equal(cursorSessionName('\n\n  a long line of text that keeps going and going and going and going\n'),
+      'a long line of text that keeps going and going and going...');
+    assert.equal(cursorSessionName('   '), '');
   });
 });

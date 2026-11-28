@@ -24,6 +24,13 @@ const server = http.createServer((_request, response) => {
 });
 const wss = new WebSocket.Server({server});
 
+// Derive a short session title from the prompt for the Cursor chat header.
+export function cursorSessionName(prompt: string): string {
+  const firstLine = prompt.split('\n').map(line => line.trim()).find(line => line.length > 0) || '';
+  const collapsed = firstLine.replace(/\s+/g, ' ');
+  return collapsed.length > 60 ? `${collapsed.slice(0, 57).trimEnd()}...` : collapsed;
+}
+
 export function commandFor(message: RunMessage): {command: string, args: Array<string>} {
   if (message.provider === 'codex') {
     if (message.resumeId) {
@@ -35,6 +42,10 @@ export function commandFor(message: RunMessage): {command: string, args: Array<s
   }
   if (message.provider === 'cursor') {
     const args = ['-p', '--output-format', 'stream-json'];
+    if (!message.resumeId) {
+      const name = cursorSessionName(message.prompt);
+      if (name) { args.push('--name', name); }
+    }
     if (message.resumeId) {
       args.push('--resume', message.resumeId);
     }
