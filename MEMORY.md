@@ -25,7 +25,7 @@
 ## LLM Agent plugin
 
 - The LLM Agent plugin is implemented in `src/plugins/llm_agent/` and registered from `src/plugins/index.ts`.
-- Ctrl/Cmd-Shift-A sends the current node to Codex, Cursor Agent, or Hermes through the local bridge in `server/agent_server.ts`.
+- Ctrl/Cmd-Shift-A sends the current node to Codex, Cursor, or Hermes through the local bridge in `server/agent_server.ts`.
 - The bridge uses each CLI's structured streaming mode, binds to `127.0.0.1:7331` by default, and requires the token printed at startup or supplied through `EZFLOWY_AGENT_TOKEN`.
 - Agent status and response lines are updated incrementally in rows owned by the run, so edits elsewhere in the outline remain independent.
 - The run's output nodes are flat siblings under the prompt node (as of 2026-11-18): `Agent status` and `Agent response` are at the same level (not nested), and the final `Agent resume` or follow-up node is appended as a sibling after them, so streamed replies no longer render with double indentation. The edit lock covers both the status and response subtrees.

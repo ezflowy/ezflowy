@@ -1,6 +1,6 @@
 # LLM Agent
 
-LLM Agent runs a local coding-agent CLI from the current outline node. It supports Codex, Cursor Agent, and Hermes Agent through the provider-neutral WebSocket bridge in `server/agent_server.ts`.
+LLM Agent runs a local coding-agent CLI from the current outline node. It supports Codex, Cursor, and Hermes through the provider-neutral WebSocket bridge in `server/agent_server.ts`.
 
 ## Setup
 
@@ -56,7 +56,7 @@ codex resume SESSION_ID
 These options were checked against the installed CLI help. See the
 [Codex CLI reference](https://learn.chatgpt.com/docs/cli/reference).
 
-### Cursor Agent
+### Cursor
 
 The bridge starts `cursor-agent -p --output-format stream-json` and adds
 `--resume SESSION_ID` for follow-ups. Cursor documents history and direct

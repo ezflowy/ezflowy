@@ -78,7 +78,7 @@ function settingsDialog(settings: Settings): Promise<Settings | null> {
     const provider = document.createElement('select');
     ['codex', 'cursor', 'hermes'].forEach((name) => {
       const option = document.createElement('option');
-      option.value = name; option.textContent = name === 'cursor' ? 'Cursor Agent' : `${name[0].toUpperCase()}${name.slice(1)}`;
+      option.value = name; option.textContent = `${name[0].toUpperCase()}${name.slice(1)}`;
       provider.appendChild(option);
     });
     provider.value = settings.provider;
@@ -158,7 +158,7 @@ async function setText(api: PluginApi, path: Path, text: string): Promise<void> 
 registerPlugin({
   name: pluginName,
   author: 'Ivo Sele',
-  description: 'Run Codex, Cursor Agent, or Hermes on the current node with resumable, streaming conversations. Keybind: Ctrl/Cmd-Shift-A.',
+  description: 'Run Codex, Cursor, or Hermes on the current node with resumable, streaming conversations. Keybind: Ctrl/Cmd-Shift-A.',
 }, async (api) => {
   api.registerAction('llm-agent-configure', 'Configure the LLM Agent bridge and provider', async ({session}) => {
     const next = await settingsDialog(await getSettings(api));
