@@ -1,6 +1,7 @@
 import { agentResponseLines } from '../../shared/agent_output';
 import Path from '../../assets/ts/path';
 import { PluginApi, registerPlugin } from '../../assets/ts/plugins';
+import { SerializedBlock } from '../../assets/ts/types';
 import logger from '../../shared/utils/logger';
 import './index.sass';
 
@@ -24,7 +25,7 @@ export async function agentRunSettings(api: PluginApi, resume: ResumeInfo | null
 }
 
 const pluginName = 'LLM Agent';
-const resumePattern = /^Agent resume \[(codex|cursor|hermes):(.+)]$/;
+export const resumePattern = /^Agent resume \[(codex|cursor|hermes):(.+?)\](?: · (done|error))?$/;
 export const llmAgentMappings = {'llm-agent-run': [['ctrl+A'], ['meta+A']]};
 
 export type AgentCompletion = {
@@ -32,6 +33,10 @@ export type AgentCompletion = {
   canResume: boolean,
   followUp: string,
 };
+
+export function agentResumeLine(provider: Provider, sessionId: string, code: number): string {
+  return `Agent resume [${provider}:${sessionId}] · ${code === 0 ? 'done' : 'error'}`;
+}
 
 export function agentCompletion(response: string, code: number, error: string, sessionId: string = ''): AgentCompletion {
   if (code === 0) {
@@ -323,18 +328,37 @@ registerPlugin({
         if (renderInFlight) { await renderPromise; }
         render();
         await renderPromise;
-        await setText(api, statusPath, `Agent status [${code === 0 ? 'done' : 'error'} · ${provider}]`);
         if (sessionId) {
           await api.setData(resumeSettingsKey({provider, sessionId}), {cwd: settings.cwd});
         }
+        // Reformat into the final layout: response lines are direct children
+        // of the prompt node, the status/response wrapper nodes are removed,
+        // and the final status is merged into the resume line.
+        const lines = agentResponseLines(response);
+        const finalLines = lines.length ? lines : ['(no response)'];
+        const blocks: Array<SerializedBlock> = finalLines.map((line) => ({text: line}));
         if (completion.canResume && sessionId) {
-          await session.bypassEditLocks(async () => {
-            await session.addBlocks(code === 0 ? sourcePath : statusPath, -1, [{
-              text: `Agent resume [${provider}:${sessionId}]`,
-              children: [completion.followUp],
-            }]);
+          blocks.push({
+            text: agentResumeLine(provider, sessionId, code),
+            children: [completion.followUp],
           });
         }
+        await session.bypassEditLocks(async () => {
+          let children = await session.document.getChildren(sourcePath);
+          let responseIndex = children.findIndex(p => p.row === responsePath.row);
+          if (responseIndex !== -1) {
+            await session.delBlocks(sourcePath.row, responseIndex, 1, {noSave: true});
+          }
+          children = await session.document.getChildren(sourcePath);
+          const statusIndex = children.findIndex(p => p.row === statusPath.row);
+          if (statusIndex !== -1) {
+            await session.delBlocks(sourcePath.row, statusIndex, 1, {noSave: true});
+          }
+          const insertAt = (await session.document.getChildren(sourcePath)).length;
+          if (blocks.length) {
+            await session.addBlocks(sourcePath, insertAt, blocks);
+          }
+        });
       } catch (error) {
         logger.error('LLM Agent finalize failed', error);
       } finally {

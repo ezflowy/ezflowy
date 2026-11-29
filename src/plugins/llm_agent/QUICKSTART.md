@@ -91,9 +91,11 @@ later prompts, place the cursor on the prompt node and press `Cmd-Shift-A` on
 macOS or `Ctrl-Shift-A` on other platforms. Hermes output is
 streamed into child nodes.
 
-After a completed turn, ezflowy creates an `Agent resume [hermes:...]` node
-with a `Next prompt:` child. Edit that child and use the same shortcut to
-continue the saved Hermes session.
+After a completed turn, ezflowy reformats the turn automatically: the reply is
+kept as child nodes under the prompt, the `Agent status` and `Agent response`
+wrapper nodes are removed, and ezflowy creates an `Agent resume [hermes:...]
+· done` node with a `Next prompt:` child. Edit that child and use the same
+shortcut to continue the saved Hermes session.
 
 ## Permissions
 

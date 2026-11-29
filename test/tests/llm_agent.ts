@@ -9,8 +9,8 @@ import Path from '../../src/assets/ts/path';
 import { PluginApi } from '../../src/assets/ts/plugins';
 import { InMemory } from '../../src/shared/data_backend';
 import {
-  agentCompletion, agentRunSettings, buildAgentPrompt, llmAgentMappings,
-  resolveResume, settingsDialog,
+  agentCompletion, agentRunSettings, agentResumeLine, buildAgentPrompt, llmAgentMappings,
+  resolveResume, resumePattern, settingsDialog,
 } from '../../src/plugins/llm_agent';
 import { commandFor, stripLeadingBlankLines, cursorSessionName } from '../../server/agent_server';
 
@@ -125,6 +125,30 @@ describe('LLM Agent plugin', function() {
     if (completion.response !== '(no response)' || !completion.canResume || completion.followUp !== 'Next prompt: ') {
       throw new Error('Successful completion behavior changed');
     }
+  });
+
+  it('merges the final status into the resume line', function() {
+    assert.equal(agentResumeLine('hermes', 'sess-1', 0), 'Agent resume [hermes:sess-1] · done');
+    assert.equal(agentResumeLine('codex', 'sess-2', 1), 'Agent resume [codex:sess-2] · error');
+    assert.equal(agentResumeLine('cursor', 'sess-3', 2), 'Agent resume [cursor:sess-3] · error');
+  });
+
+  it('matches legacy and status-merged resume lines', function() {
+    const legacy = 'Agent resume [hermes:saved-session]'.match(resumePattern);
+    assert.ok(legacy);
+    assert.equal(legacy![1], 'hermes');
+    assert.equal(legacy![2], 'saved-session');
+    const merged = 'Agent resume [hermes:saved-session] · done'.match(resumePattern);
+    assert.ok(merged);
+    assert.equal(merged![1], 'hermes');
+    assert.equal(merged![2], 'saved-session');
+    assert.equal(merged![3], 'done');
+    const mergedError = 'Agent resume [codex:sess-9] · error'.match(resumePattern);
+    assert.ok(mergedError);
+    assert.equal(mergedError![2], 'sess-9');
+    assert.equal(mergedError![3], 'error');
+    assert.equal('Agent resume [hermes:sess-1] · running'.match(resumePattern), null);
+    assert.equal('Agent resume [hermes:sess-1] extra'.match(resumePattern), null);
   });
 
   it('drops only the leading blank lines an agent streams before its reply', function() {
