@@ -15,6 +15,7 @@ type Settings = {
   providerUrl: string;
   model: string;
   apiKey: string;
+  reasoningEffort: string;
 };
 
 function getIndent(depth: number): string {
@@ -22,7 +23,7 @@ function getIndent(depth: number): string {
   return depth === 0 ? prefix : prefix + '* ';
 }
 
-export function buildChatRequest(model: string, outline: string) {
+export function buildChatRequest(model: string, outline: string, reasoningEffort?: string) {
   const instructions = [
     'Help with this outline. Follow any task instructions in the outline.',
     'Return only raw Markdown list items, one item per physical line.',
@@ -38,9 +39,9 @@ export function buildChatRequest(model: string, outline: string) {
 
   return {
     model,
-    temperature: 0,
-    // Both Ollama and oMLX accept this for Gemma 4. Other models retain their reasoning defaults.
-    ...(/gemma[-_ ]?4/i.test(model) ? { reasoning_effort: 'none' } : {}),
+    // Leave temperature and reasoning_effort to the provider/model defaults unless a
+    // reasoning effort is explicitly configured.
+    ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
     messages: [{ role: 'user', content: `${instructions}\n\nOutline:\n${normalizeOutlineText(outline)}` }],
   };
 }
@@ -82,11 +83,13 @@ async function getSettings(api: PluginApi): Promise<Settings> {
     providerUrl: defaultProviderUrl,
     model: defaultModel,
     apiKey: '',
+    reasoningEffort: '',
   });
   return {
     providerUrl: settings.providerUrl || defaultProviderUrl,
     model: settings.model || defaultModel,
     apiKey: settings.apiKey || '',
+    reasoningEffort: typeof settings.reasoningEffort === 'string' ? settings.reasoningEffort : '',
   };
 }
 
@@ -97,7 +100,7 @@ async function setSettings(api: PluginApi, settings: Settings): Promise<void> {
 function appendSettingField(
   form: HTMLFormElement,
   labelText: string,
-  input: HTMLInputElement,
+  input: HTMLInputElement | HTMLSelectElement,
   helpText?: string,
 ): void {
   const field = document.createElement('label');
@@ -197,6 +200,34 @@ function showSettingsDialog(settings: Settings): Promise<Settings | null> {
     apiKeyInput.autocomplete = 'off';
     apiKeyInput.placeholder = settings.apiKey ? 'Current API key is set' : 'Optional';
     appendSettingField(form, 'API key', apiKeyInput, 'Leave blank to keep the current key');
+
+    const reasoningEffortInput = document.createElement('select');
+    reasoningEffortInput.setAttribute('aria-label', 'Reasoning effort');
+    const effortOptions = [
+      { value: '', label: 'Default (provider)' },
+      { value: 'none', label: 'None' },
+      { value: 'minimal', label: 'Minimal' },
+      { value: 'low', label: 'Low' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'high', label: 'High' },
+    ];
+    for (const option of effortOptions) {
+      const opt = document.createElement('option');
+      opt.value = option.value;
+      opt.textContent = option.label;
+      reasoningEffortInput.appendChild(opt);
+    }
+    reasoningEffortInput.value = settings.reasoningEffort || '';
+    if (reasoningEffortInput.value !== settings.reasoningEffort) {
+      // Preserve an unrecognized saved value as an extra option instead of silently dropping it.
+      const opt = document.createElement('option');
+      opt.value = settings.reasoningEffort;
+      opt.textContent = settings.reasoningEffort;
+      reasoningEffortInput.appendChild(opt);
+      reasoningEffortInput.value = settings.reasoningEffort;
+    }
+    appendSettingField(form, 'Reasoning effort', reasoningEffortInput,
+      'Leave on Default to use the model’s built-in reasoning behavior');
 
     const hideModelList = (): void => {
       modelList.hidden = true;
@@ -314,6 +345,7 @@ function showSettingsDialog(settings: Settings): Promise<Settings | null> {
         providerUrl: providerUrlInput.value.trim() || defaultProviderUrl,
         model: modelInput.value.trim() || defaultModel,
         apiKey: apiKeyInput.value.trim() || settings.apiKey,
+        reasoningEffort: reasoningEffortInput.value,
       });
     });
 
@@ -398,7 +430,7 @@ registerPlugin({
         const response = await fetch(settings.providerUrl, {
           method: 'POST',
           headers,
-          body: JSON.stringify(buildChatRequest(settings.model, outline)),
+          body: JSON.stringify(buildChatRequest(settings.model, outline, settings.reasoningEffort)),
         });
 
         const payload = await response.json();

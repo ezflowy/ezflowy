@@ -8,7 +8,8 @@ descendants are included.
 ## Provider settings
 
 Each invocation opens the provider settings dialog. Enter a complete Chat
-Completions URL, model name, and API key if required. Clicking the model field
+Completions URL, model name, API key if required, and a reasoning effort (Default
+sends no explicit reasoning effort). Clicking the model field
 retrieves the provider's model list; manual entry is also supported. Canceling the
 dialog cancels the request. Leaving the key blank preserves a previously saved
 key.
@@ -27,10 +28,11 @@ joining of sentence fragments. It asks the model to keep sentences and
 semicolon-separated clauses in their original items so the application can
 split them deterministically.
 
-Requests explicitly set `temperature: 0`. Model names matching Gemma 4 also
-receive `reasoning_effort: "none"`, tested with both Ollama and oMLX. Other models
-retain their provider's reasoning defaults. The plugin does not set an output
-token limit or the other sampling parameters.
+Requests leave temperature and reasoning_effort to the provider/model defaults.
+The chat configuration dialog includes a Reasoning effort setting (Default, None,
+Minimal, Low, Medium, High); when a non-Default value is chosen, it is sent as
+`reasoning_effort`. Leaving it on Default sends neither parameter. The plugin does
+not set an output token limit or the other sampling parameters.
 
 After receiving the response, the plugin:
 

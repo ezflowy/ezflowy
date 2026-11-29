@@ -28,15 +28,26 @@ describe('LLM Chat formatting', function() {
   it('sends actual newlines and delegates sentence splitting to the parser', function() {
     const outline = 'Title\n* A. B.\n    * https://example.com';
     const request = buildChatRequest('gemma4:12b-mlx', outline);
-    assert.equal(request.temperature, 0);
-    assert.equal(request.reasoning_effort, 'none');
+    assert.ok(!('temperature' in request));
+    assert.ok(!('reasoning_effort' in request));
     assert.equal(request.messages[0].role, 'user');
     const prompt = request.messages[0].content;
     assert.ok(prompt.includes('Keep sentences and semicolon-separated clauses together in their original item'));
     assert.ok(!prompt.includes('Example input:'));
     assert.ok(prompt.endsWith('\n\nOutline:\n* Title\n* A. B.\n    * https://example.com'));
     assert.ok(!prompt.includes('\\n'));
+    assert.ok(!('temperature' in buildChatRequest('other-model', outline)));
     assert.ok(!('reasoning_effort' in buildChatRequest('other-model', outline)));
+  });
+
+  it('omits reasoning_effort by default and sends it only when configured', function() {
+    const outline = 'Title\n* Item';
+    const request = buildChatRequest('gemma4:12b-mlx', outline, 'none');
+    assert.equal(request.reasoning_effort, 'none');
+    assert.ok(!('temperature' in request));
+    assert.ok(!('reasoning_effort' in buildChatRequest('gemma4:12b-mlx', outline, '')));
+    assert.ok(!('reasoning_effort' in buildChatRequest('gemma4:12b-mlx', outline)));
+    assert.equal(buildChatRequest('other-model', outline, 'high').reasoning_effort, 'high');
   });
 });
 
