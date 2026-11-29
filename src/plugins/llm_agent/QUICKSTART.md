@@ -89,12 +89,16 @@ configured by the ezflowy plugin.
 After saving the configuration, the selected prompt runs automatically. For
 later prompts, place the cursor on the prompt node and press `Cmd-Shift-A` on
 macOS or `Ctrl-Shift-A` on other platforms. Hermes output is
-streamed into sibling rows at the same level as the prompt.
+streamed as children of the prompt node.
 
-After a completed turn, the status line stays (`Agent status [done · hermes]`)
-and ezflowy creates an `Agent resume [hermes:...]` node below the reply with a
-`Next prompt:` child. Edit that child and use the same shortcut to continue the
-saved Hermes session.
+After a completed turn, the status line is removed and its final status is
+merged into the `Agent resume [hermes:...] · done|error` line, which is
+appended as a plain child of the prompt, followed by an editable
+`Next prompt:` line (the `Agent resume` wrapper node is removed and its
+children are moved up one level). The parent resume line is removed only
+after the new resume line has been written, so the session ID is never lost
+in between. Edit the `Next prompt:` line and use the same shortcut to
+continue the saved Hermes session.
 
 ## Permissions
 

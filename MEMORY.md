@@ -28,12 +28,12 @@
 - Ctrl/Cmd-Shift-A sends the current node to Codex, Cursor, or Hermes through the local bridge in `server/agent_server.ts`.
 - The bridge uses each CLI's structured streaming mode, binds to `127.0.0.1:7331` by default, and requires the token printed at startup or supplied through `EZFLOWY_AGENT_TOKEN`.
 - Agent status and response lines are updated incrementally in rows owned by the run, so edits elsewhere in the outline remain independent.
-- The run's output nodes are flat siblings after the trigger node (as of 2026-11-18): `Agent status` and the reply rows are at the same level (no `Agent response` wrapper since 2026-11-29), and the final `Agent resume` node is appended as a sibling after them, so streamed replies no longer render with double indentation. The edit lock covers both the status and response rows.
-- Successful turns with a session ID leave a visible `Agent resume [provider:session-id]` node with an editable `Next prompt:` child; triggering that child resumes the same provider session.
+- The run's output nodes are children of the trigger node (as of 2026-11-29): `Agent status` and the reply rows are nested under the prompt, and the final `Agent resume [provider:session-id] · done|error` line is appended as a plain child line after the reply with an editable `Next prompt:` line below it (no `Agent response` or `Agent resume` wrapper node), so streamed replies no longer render with double indentation. The edit lock covers both the status and response rows.
+- Successful turns with a session ID leave a visible `Agent resume [provider:session-id] · done|error` line and an editable `Next prompt:` line as children of the prompt; triggering the `Next prompt:` line resumes the same provider session (`findResume` matches the resume line among the follow-up's siblings).
 - Failed turns never create a resume node, even if the provider emitted a session ID before exiting. The plugin displays stderr as `Agent error:` in the response area and in a follow-up child; if the agent streamed partial output first, that output is preserved ahead of the error.
 - Completion behavior is centralized in the exported `agentCompletion` helper and covered in `test/tests/llm_agent.ts`, including empty failures, partial-output failures, and successful resumability.
 - Prompt serialization uses `buildAgentPrompt`: include the selected node and all descendants in outline order as nested list items, including collapsed descendants. Strip `Next prompt:` or `Answer:` from the selected node's text.
-- If any descendant starts with `Agent resume`, send only the selected node's text and exclude all descendants. The selected node itself does not trigger this rule: selecting the only `Agent resume` node includes all its descendants. Follow-ups still use the selected node's or nearest ancestor's saved provider session.
+- If any descendant starts with `Agent resume` or `Agent status`, send only the selected node's text and exclude all descendants. The selected node itself does not trigger this rule: selecting the only `Agent resume` node includes all its descendants. Follow-ups still use the selected node's or nearest ancestor's saved provider session.
 - Verification on 2026-11-16: `npm run verify` passed with 270 tests and targeted ESLint passed for prompt serialization. An additional selected-resume regression test subsequently passed with all 6 LLM Agent tests.
 - Permission requests are not auto-approved. The initial implementation uses safe turn-based follow-ups; native mid-turn request/response support requires provider-specific Hermes gateway, Codex app-server, and Cursor ACP adapters.
 - Start the bridge with `npm run agent-server`; configure its URL, token, working directory, and default provider through the LLM Agent plugin action.
@@ -55,7 +55,7 @@
 
 ## Agent response placement (2026-11-19)
 
-- LLM Agent appends `Agent status` followed by `Agent response` after the triggering node's existing children, using the explicit child count as the insertion index.
+- LLM Agent appends `Agent status` followed by the reply rows after the triggering node's existing children, using the explicit child count as the insertion index.
 - Passing `-1` to `Session.addBlocks` with multiple rows appends the first row but increments the next insertion index to `0`, placing the response before existing children. Use an explicit insertion index when appending this pair.
 - Validation under Node 22.22.2: `npm run verify` passed (TSLint, TypeScript, 277 Mocha tests), targeted ESLint passed, and `git diff --check` passed. Live browser placement was not independently verified.
 
@@ -243,7 +243,7 @@
 
 ## Agent response auto-format on completion (2026-11-29)
 
-- Layout: `Agent status [running|done|error · provider]` is a sibling of the trigger node (same level, added immediately below it); the actual reply starts on the same level right below the status line — there is no `Agent response` wrapper node. The edit lock covers the status and response rows (extended as new reply rows are added).
-- On completion, the status line is updated to the final state and stays in place. If the run is resumable (session ID), a bare `Agent resume [provider:session-id]` node is appended below the reply with an editable `Next prompt:` child. `resumePattern` tolerates an optional legacy `· done|error` suffix for previously created outlines; `findResume` still extracts provider and session ID.
-- The reply is never re-created or moved at completion; streaming renders into sibling rows via explicit insertion indices, so the status line's index is recomputed before each insert/delete.
+- Layout: the status line (`Agent status [running · provider]`) and the reply rows are children of the trigger node, appended below its existing children (explicit child count as the insertion index); there is no `Agent response` wrapper node. The edit lock covers the status and response rows (extended as new reply rows are added).
+- On completion, the status line is removed and its final status is merged into the `Agent resume [provider:session-id] · done|error` line, which is appended as a plain child line after the reply, followed by an editable `Next prompt:` line. The `Agent resume` wrapper node is removed and its children are moved up one level, so nothing is lost. The parent resume line is removed only after the new resume line has been written, so the session ID is never lost in between. `resumePattern` tolerates an optional legacy `· done|error` suffix for previously created outlines; `findResume` still extracts provider and session ID (from an ancestor for the legacy layout, or from a sibling for the current layout).
+- The reply is never re-created or moved at completion; streaming renders into child rows via explicit insertion indices, so the status line's index is recomputed before each insert/delete.
 - Verification: `npm run verify` passed (TSLint, TypeScript, Mocha tests), including `resumePattern` legacy/merged-suffix regression tests. Live browser streaming was not independently exercised.

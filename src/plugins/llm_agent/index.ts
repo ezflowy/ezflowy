@@ -1,6 +1,8 @@
 import { agentResponseLines } from '../../shared/agent_output';
 import Path from '../../assets/ts/path';
 import { PluginApi, registerPlugin } from '../../assets/ts/plugins';
+import { SerializedBlock } from '../../assets/ts/types';
+import { MoveBlock } from '../../assets/ts/mutations';
 import logger from '../../shared/utils/logger';
 import './index.sass';
 
@@ -26,6 +28,10 @@ export async function agentRunSettings(api: PluginApi, resume: ResumeInfo | null
 const pluginName = 'LLM Agent';
 export const resumePattern = /^Agent resume \[(codex|cursor|hermes):(.+?)\](?: · (done|error))?$/;
 export const llmAgentMappings = {'llm-agent-run': [['ctrl+A'], ['meta+A']]};
+
+export function agentResumeLine(provider: Provider, sessionId: string, code: number): string {
+  return `Agent resume [${provider}:${sessionId}] · ${code === 0 ? 'done' : 'error'}`;
+}
 
 export type AgentCompletion = {
   response: string,
@@ -135,14 +141,38 @@ export function settingsDialog(settings: Settings, options: {disableProvider?: b
   });
 }
 
-async function findResume(path: Path, api: PluginApi): Promise<ResumeInfo | null> {
+async function findResumePath(path: Path, api: PluginApi): Promise<Path | null> {
+  // Legacy layout: the resume line is an ancestor of the selected node.
   let current: Path | null = path;
   while (current && !current.isRoot()) {
-    const match = (await api.session.document.getText(current.row)).match(resumePattern);
-    if (match) { return {provider: match[1] as Provider, sessionId: match[2]}; }
+    if (resumePattern.test(await api.session.document.getText(current.row))) { return current; }
     current = current.parent;
   }
+  // Current layout: the resume line is a sibling of the selected node (the
+  // follow-up), both children of the prompt node. Only apply the sibling
+  // lookup for nested nodes — a top-level prompt node re-triggers a fresh run.
+  const parent = path.parent;
+  if (parent && !parent.isRoot()) {
+    for (const sibling of await api.session.document.getChildren(parent)) {
+      if (sibling.row === path.row) { continue; }
+      if (resumePattern.test(await api.session.document.getText(sibling.row))) { return sibling; }
+    }
+  }
   return null;
+}
+
+async function resumeFromPath(path: Path, api: PluginApi): Promise<ResumeInfo | null> {
+  const match = (await api.session.document.getText(path.row)).match(resumePattern);
+  return match ? {provider: match[1] as Provider, sessionId: match[2]} : null;
+}
+
+function isAncestorOf(ancestor: Path, path: Path): boolean {
+  let current = path.parent;
+  while (current && !current.isRoot()) {
+    if (current.row === ancestor.row) { return true; }
+    current = current.parent;
+  }
+  return false;
 }
 
 function promptText(text: string): string {
@@ -155,7 +185,9 @@ export async function buildAgentPrompt(path: Path, document: PluginApi['session'
   let hasResume = false;
   async function walk(current: Path, depth: number): Promise<void> {
     const text = await document.getText(current.row);
-    if (depth > 0 && /^Agent resume\b/.test(text.trim())) { hasResume = true; return; }
+    // The status line and the reply rows are streamed artifacts, not prompt
+    // content: if any descendant is one of them, send only the selected node's text.
+    if (depth > 0 && (/^Agent resume\b/.test(text.trim()) || /^Agent status\b/.test(text.trim()))) { hasResume = true; return; }
     if (ancestors.has(current.row)) { return; }
     lines.push(depth === 0 ? promptText(text) : `${'  '.repeat(depth - 1)}- ${text}`);
     ancestors.add(current.row);
@@ -188,7 +220,8 @@ registerPlugin({
     if (!(await session.document.isValidPath(sourcePath))) { return; }
     const source = await buildAgentPrompt(sourcePath, session.document);
     if (!source) { session.showMessage('Enter an agent prompt in this node first', {text_class: 'error'}); return; }
-    const resume = await findResume(sourcePath, api);
+    const staleResumePath = await findResumePath(sourcePath, api);
+    const resume = staleResumePath ? await resumeFromPath(staleResumePath, api) : null;
     const configured = await settingsDialog(await agentRunSettings(api, resume), {disableProvider: Boolean(resume)});
     if (!configured) { return; }
     // Saving a resume must not overwrite the user's preferred default provider.
@@ -200,16 +233,10 @@ registerPlugin({
     // A resume session belongs to the provider that created it; the dialog
     // disables Agent while resuming, so this only guards against stale paths.
     const resumeSession = resolveResume(resume, provider);
-    if (sourcePath.parent == null) {
-      session.showMessage('Cannot run an agent from the root node', {text_class: 'error'});
-      return;
-    }
-    const parentPath = sourcePath.parent;
-    const parentRow = parentPath.row;
-    // The status line and the response lines are siblings of the trigger
-    // node (same level, below it); no Agent response wrapper node exists.
-    const statusIndex = (await session.document.indexInParent(sourcePath)) + 1;
-    const rows = await session.addBlocks(parentPath, statusIndex, [
+    // The status line and the response lines are children of the trigger
+    // node (same subtree, below it); no Agent response wrapper node exists.
+    const statusIndex = (await session.document.getChildren(sourcePath)).length;
+    const rows = await session.addBlocks(sourcePath, statusIndex, [
       {text: `Agent status [starting · ${provider}]`},
       '…',
     ]);
@@ -256,7 +283,7 @@ registerPlugin({
           if (responseRows.length > lines.length) {
             await session.bypassEditLocks(async () => {
               const statusIdx = await session.document.indexInParent(statusPath);
-              await session.delBlocks(parentRow, statusIdx + 1 + lines.length, responseRows.length - lines.length, {noSave: true});
+              await session.delBlocks(sourcePath.row, statusIdx + 1 + lines.length, responseRows.length - lines.length, {noSave: true});
             });
             responseRows.splice(lines.length);
             renderedLines.splice(lines.length);
@@ -264,7 +291,7 @@ registerPlugin({
           while (responseRows.length < lines.length) {
             const added = await session.bypassEditLocks(async () => {
               const statusIdx = await session.document.indexInParent(statusPath);
-              return await session.addBlocks(parentPath, statusIdx + 1 + responseRows.length, ['']);
+              return await session.addBlocks(sourcePath, statusIdx + 1 + responseRows.length, ['']);
             });
             responseRows.push(added[0]);
             renderedLines.push('');
@@ -332,19 +359,44 @@ registerPlugin({
         if (renderInFlight) { await renderPromise; }
         render();
         await renderPromise;
-        await setText(api, statusPath, `Agent status [${code === 0 ? 'done' : 'error'} · ${provider}]`);
+        // Remove the status line; the final status is merged into the resume line.
+        await session.bypassEditLocks(async () => {
+          await session.delBlocks(sourcePath.row, await session.document.indexInParent(statusPath), 1, {noSave: true});
+        });
         if (sessionId) {
           await api.setData(resumeSettingsKey({provider, sessionId}), {cwd: settings.cwd});
         }
-        // Append the resume section below the response, at the same level.
+        // Append the merged resume line and the follow-up below the reply as
+        // plain children of the prompt: the Agent resume wrapper node is
+        // removed and its children are moved up one level, so nothing is lost.
         if (completion.canResume && sessionId) {
           await session.bypassEditLocks(async () => {
-            const statusIdx = await session.document.indexInParent(statusPath);
-            const resumeIndex = statusIdx + 1 + responseRows.length;
-            await session.addBlocks(parentPath, resumeIndex, [{
-              text: `Agent resume [${provider}:${sessionId}]`,
-              children: [completion.followUp],
-            }]);
+            const resumeIndex = (await session.document.getChildren(sourcePath)).length;
+            const blocks: Array<SerializedBlock> = [{
+              text: agentResumeLine(provider, sessionId, code),
+            }, {text: completion.followUp}];
+            await session.addBlocks(sourcePath, resumeIndex, blocks);
+          });
+        }
+        // Remove the parent resume line only after the new resume line has
+        // been written: the session ID is never lost in between.
+        if (completion.canResume && sessionId && staleResumePath) {
+          await session.bypassEditLocks(async () => {
+            const staleParent = staleResumePath.parent;
+            if (staleParent) {
+              if (isAncestorOf(staleResumePath, sourcePath)) {
+                // Legacy layout: the resume line is the parent of the follow-up.
+                // Move its children up one level (so nothing is lost), then delete it.
+                const staleIndex = await session.document.indexInParent(staleResumePath);
+                const staleChildren = await session.document.getChildren(staleResumePath);
+                let moved = true;
+                for (let i = 0; i < staleChildren.length; i++) {
+                  moved = (await session.do(new MoveBlock(staleChildren[i], staleParent, staleIndex + i))) && moved;
+                }
+                if (!moved) { return; }  // keep the stale resume line intact
+              }
+              await session.delBlocks(staleParent.row, await session.document.indexInParent(staleResumePath), 1, {noSave: true});
+            }
           });
         }
       } catch (error) {

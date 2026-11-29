@@ -9,7 +9,7 @@ import Path from '../../src/assets/ts/path';
 import { PluginApi } from '../../src/assets/ts/plugins';
 import { InMemory } from '../../src/shared/data_backend';
 import {
-  agentCompletion, agentRunSettings, buildAgentPrompt, llmAgentMappings,
+  agentCompletion, agentResumeLine, agentRunSettings, buildAgentPrompt, llmAgentMappings,
   resolveResume, resumePattern, settingsDialog,
 } from '../../src/plugins/llm_agent';
 import { commandFor, stripLeadingBlankLines, cursorSessionName } from '../../server/agent_server';
@@ -125,6 +125,18 @@ describe('LLM Agent plugin', function() {
     if (completion.response !== '(no response)' || !completion.canResume || completion.followUp !== 'Next prompt: ') {
       throw new Error('Successful completion behavior changed');
     }
+  });
+
+  it('merges the final status into the resume line', function() {
+    assert.equal(agentResumeLine('hermes', 'saved-session', 0), 'Agent resume [hermes:saved-session] · done');
+    assert.equal(agentResumeLine('codex', 'sess-9', 1), 'Agent resume [codex:sess-9] · error');
+    assert.equal(agentResumeLine('cursor', 'sess-2', 7), 'Agent resume [cursor:sess-2] · error');
+    const line = agentResumeLine('hermes', 'saved-session', 0);
+    const match = line.match(resumePattern);
+    assert.ok(match);
+    assert.equal(match![1], 'hermes');
+    assert.equal(match![2], 'saved-session');
+    assert.equal(match![3], 'done');
   });
 
   it('matches legacy and status-merged resume lines', function() {
