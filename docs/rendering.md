@@ -44,6 +44,31 @@ JavaScript runs. The flush guarantees the last known state is written before
 the tab goes away, but anything in flight beyond that is lost; the durable part
 is the state persisted before the flush.
 
+### Completion-time outline formatting
+
+During a run the reply is rendered as a flat transcript — one row per
+nonblank streamed line — because the outline must stay responsive on every
+chunk. Once the run completes, the finished response is run through the
+shared outline-formatting logic (`parseOutlineReply` + `splitOutlineSentences`
+from `src/shared/outline_format.ts` — the same pair the LLM Chat plugin and the
+format-outline shortcut use) via the exported `formatAgentResponse()` helper.
+The flat reply rows are deleted and re-added in place as a nested outline, so
+the final view is the same shape the format shortcut would produce.
+
+Implementation details:
+
+- The streamed display is untouched during the run; formatting happens once,
+  after the final render, inside `session.bypassEditLocks` (deletes use
+  `{noSave: true}`). The edit lock is released at the end of finalize as
+  before.
+- A formatting failure is logged and never aborts the finalize path — the
+  flat streamed rows are still in place if it throws.
+- Only list/checkbox markers are stripped and indentation re-parsed; bold,
+  italic, headings, inline code and Markdown links in the reply text are
+  preserved.
+- After formatting, the status line is removed and its final status is merged
+  into the `Agent resume` line, as before.
+
 ## Test coverage: test/tests/line_repaint.ts
 
 The repaint path is covered by three suites in `test/tests/line_repaint.ts`.

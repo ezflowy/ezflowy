@@ -9,9 +9,10 @@ import Path from '../../src/assets/ts/path';
 import { PluginApi } from '../../src/assets/ts/plugins';
 import { InMemory } from '../../src/shared/data_backend';
 import {
-  agentCompletion, agentResumeLine, agentRunSettings, buildAgentPrompt, llmAgentMappings,
+  agentCompletion, agentResumeLine, agentRunSettings, buildAgentPrompt, formatAgentResponse, llmAgentMappings,
   resolveResume, resumePattern, settingsDialog,
 } from '../../src/plugins/llm_agent';
+import { blockText } from '../../src/shared/outline_format';
 import { commandFor, stripLeadingBlankLines, cursorSessionName } from '../../server/agent_server';
 
 describe('LLM Agent plugin', function() {
@@ -155,6 +156,27 @@ describe('LLM Agent plugin', function() {
     assert.equal(mergedError![3], 'error');
     assert.equal('Agent resume [hermes:sess-1] · running'.match(resumePattern), null);
     assert.equal('Agent resume [hermes:sess-1] extra'.match(resumePattern), null);
+  });
+
+  it('runs a finished response through the outline_format logic', function() {
+    const formatted = formatAgentResponse('- **Do the thing**\n  - Check https://example.com/a?x=1&y=2\n\nPlain line. Second sentence.');
+    assert.deepEqual(formatted, [
+      {text: '**Do the thing**', children: ['Check https://example.com/a?x=1&y=2']},
+      {text: 'Plain line.', children: ['Second sentence.']},
+    ]);
+    assert.deepEqual(formatAgentResponse(''), ['(no response)']);
+  });
+
+  it('preserves bold, italic, code, links and headings instead of stripping them', function() {
+    const formatted = formatAgentResponse([
+      '**Bold** summary with `inline code` and [a link](https://example.com).',
+      '- *italic* and `code` again.',
+      '- # Heading-ish line',
+    ].join('\n'));
+    const texts = formatted.map((block) => blockText(block));
+    assert.equal(texts[0], '**Bold** summary with `inline code` and [a link](https://example.com).');
+    assert.equal(texts[1], '*italic* and `code` again.');
+    assert.equal(texts[2], '# Heading-ish line');
   });
 
   it('drops only the leading blank lines an agent streams before its reply', function() {

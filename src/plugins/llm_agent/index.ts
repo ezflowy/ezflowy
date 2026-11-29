@@ -1,4 +1,5 @@
 import { agentResponseLines } from '../../shared/agent_output';
+import { parseOutlineReply, splitOutlineSentences } from '../../shared/outline_format';
 import Path from '../../assets/ts/path';
 import { PluginApi, registerPlugin } from '../../assets/ts/plugins';
 import { SerializedBlock } from '../../assets/ts/types';
@@ -38,6 +39,13 @@ export type AgentCompletion = {
   canResume: boolean,
   followUp: string,
 };
+
+// The streamed response is a flat transcript; run it through the shared
+// outline_format logic so the outline shows the same structure the chat
+// reply and the format-outline shortcut would produce.
+export function formatAgentResponse(response: string): Array<SerializedBlock> {
+  return splitOutlineSentences(parseOutlineReply(response));
+}
 
 export function agentCompletion(response: string, code: number, error: string, sessionId: string = ''): AgentCompletion {
   if (code === 0) {
@@ -341,6 +349,23 @@ registerPlugin({
         if (renderInFlight) { await renderPromise; }
         render();
         await renderPromise;
+        // The streamed rows are a flat transcript; run the finished response
+        // through the shared outline_format logic (parseOutlineReply +
+        // splitOutlineSentences, as used by LLM Chat and the format-outline
+        // shortcut) and rewrite the response rows as a formatted outline.
+        try {
+          const formattedBlocks = formatAgentResponse(response);
+          await session.bypassEditLocks(async () => {
+            const statusIdx = await session.document.indexInParent(statusPath);
+            const responseStart = statusIdx + 1;
+            await session.delBlocks(sourcePath.row, responseStart, responseRows.length, {noSave: true});
+            if (formattedBlocks.length) {
+              await session.addBlocks(sourcePath, responseStart, formattedBlocks);
+            }
+          });
+        } catch (error) {
+          logger.error('LLM Agent formatting failed', error);
+        }
         // Remove the status line; the final status is merged into the resume line.
         await session.bypassEditLocks(async () => {
           await session.delBlocks(sourcePath.row, await session.document.indexInParent(statusPath), 1, {noSave: true});
