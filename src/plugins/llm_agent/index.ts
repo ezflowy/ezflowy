@@ -142,23 +142,12 @@ export function settingsDialog(settings: Settings, options: {disableProvider?: b
 }
 
 async function findResumePath(path: Path, api: PluginApi): Promise<Path | null> {
-  // Legacy layout and current layout: the resume line is an ancestor of the
-  // selected node (the follow-up), wrapping it.
+  // The resume line is an ancestor of the selected node (the follow-up),
+  // wrapping it.
   let current: Path | null = path;
   while (current && !current.isRoot()) {
     if (resumePattern.test(await api.session.document.getText(current.row))) { return current; }
     current = current.parent;
-  }
-  // Older flat-sibling layout: the resume line is a sibling of the selected
-  // node (the follow-up), both children of the prompt node. Only apply the
-  // sibling lookup for nested nodes — a top-level prompt node re-triggers a
-  // fresh run.
-  const parent = path.parent;
-  if (parent && !parent.isRoot()) {
-    for (const sibling of await api.session.document.getChildren(parent)) {
-      if (sibling.row === path.row) { continue; }
-      if (resumePattern.test(await api.session.document.getText(sibling.row))) { return sibling; }
-    }
   }
   return null;
 }
@@ -166,15 +155,6 @@ async function findResumePath(path: Path, api: PluginApi): Promise<Path | null> 
 async function resumeFromPath(path: Path, api: PluginApi): Promise<ResumeInfo | null> {
   const match = (await api.session.document.getText(path.row)).match(resumePattern);
   return match ? {provider: match[1] as Provider, sessionId: match[2]} : null;
-}
-
-function isAncestorOf(ancestor: Path, path: Path): boolean {
-  let current = path.parent;
-  while (current && !current.isRoot()) {
-    if (current.row === ancestor.row) { return true; }
-    current = current.parent;
-  }
-  return false;
 }
 
 function promptText(text: string): string {
@@ -386,17 +366,15 @@ registerPlugin({
           await session.bypassEditLocks(async () => {
             const staleParent = staleResumePath.parent;
             if (staleParent) {
-              if (isAncestorOf(staleResumePath, sourcePath)) {
-                // Legacy layout: the resume line is the parent of the follow-up.
-                // Move its children up one level (so nothing is lost), then delete it.
-                const staleIndex = await session.document.indexInParent(staleResumePath);
-                const staleChildren = await session.document.getChildren(staleResumePath);
-                let moved = true;
-                for (let i = 0; i < staleChildren.length; i++) {
-                  moved = (await session.do(new MoveBlock(staleChildren[i], staleParent, staleIndex + i))) && moved;
-                }
-                if (!moved) { return; }  // keep the stale resume line intact
+              // The resume line is the parent of the follow-up: move its
+              // children up one level (so nothing is lost), then delete it.
+              const staleIndex = await session.document.indexInParent(staleResumePath);
+              const staleChildren = await session.document.getChildren(staleResumePath);
+              let moved = true;
+              for (let i = 0; i < staleChildren.length; i++) {
+                moved = (await session.do(new MoveBlock(staleChildren[i], staleParent, staleIndex + i))) && moved;
               }
+              if (!moved) { return; }  // keep the stale resume line intact
               await session.delBlocks(staleParent.row, await session.document.indexInParent(staleResumePath), 1, {noSave: true});
             }
           });
