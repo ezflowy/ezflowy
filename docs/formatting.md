@@ -73,9 +73,12 @@ already removed its indentation cues.
 
 ## LLM Chat
 
-LLM Chat normalizes the submitted outline before sending it. Its prompt asks the
-model to join sentence fragments and retain sentences and semicolon-separated
-clauses within their original items. Responses are still parsed and split into
+LLM Chat normalizes the submitted outline before sending it. Its prompt focuses
+on answering the question or task in the first line — reformatting or analyzing
+the outline, text, or data as asked — and tells the model to keep child nodes
+as-is by default unless the task asks to change them. It does not ask the model
+to drop the first line; when the reply's first node repeats the line that sent
+the request, it is removed in code. Responses are still parsed and split into
 child nodes after the request completes.
 
 The local shortcut additionally repairs indentation across existing document

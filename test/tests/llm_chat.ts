@@ -32,7 +32,12 @@ describe('LLM Chat formatting', function() {
     assert.ok(!('reasoning_effort' in request));
     assert.equal(request.messages[0].role, 'user');
     const prompt = request.messages[0].content;
-    assert.ok(prompt.includes('Keep sentences and semicolon-separated clauses together in their original item'));
+    assert.ok(prompt.includes('Answer the question or task in the first line of this outline'));
+    assert.ok(prompt.includes('Keep the child nodes of the outline as-is by default'));
+    assert.ok(!prompt.includes('Omit the first line'));
+    assert.ok(!prompt.includes('first response line'));
+    assert.ok(!prompt.includes('Join lines that are fragments'));
+    assert.ok(!prompt.includes('semicolon-separated clauses'));
     assert.ok(!prompt.includes('Example input:'));
     assert.ok(prompt.endsWith('\n\nOutline:\n* Title\n* A. B.\n    * https://example.com'));
     assert.ok(!prompt.includes('\\n'));

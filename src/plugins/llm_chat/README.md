@@ -22,11 +22,12 @@ Completions request and response format; configure the compatible endpoint.
 ## Formatting and generation
 
 The outline is normalized through the shared Markdown parser before sending.
-The prompt uses real newlines and asks for raw Markdown bullets with four spaces
-per nesting level, no headings or code fences, exact URL preservation, and
-joining of sentence fragments. It asks the model to keep sentences and
-semicolon-separated clauses in their original items so the application can
-split them deterministically.
+The prompt uses real newlines and focuses on answering the question or task in
+the first line: reformatting or analyzing the outline, text, or data as asked.
+It tells the model to keep child nodes as-is by default, to return raw Markdown
+bullets with four spaces per nesting level, no headings or code fences, and
+exact URL preservation. It does not ask the model to drop the first line; when
+the reply repeats the selected node's text, it is removed in code after parsing.
 
 Requests leave temperature and reasoning_effort to the provider/model defaults.
 The chat configuration dialog includes a Reasoning effort setting (Default, None,

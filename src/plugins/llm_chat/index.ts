@@ -25,16 +25,15 @@ function getIndent(depth: number): string {
 
 export function buildChatRequest(model: string, outline: string, reasoningEffort?: string) {
   const instructions = [
-    'Help with this outline. Follow any task instructions in the outline.',
+    'Answer the question or task in the first line of this outline.',
+    'Reformat or analyze the outline, text, or data as asked.',
+    'Keep the child nodes of the outline as-is by default; change them only if the task explicitly asks to reformat or analyze them.',
     'Return only raw Markdown list items, one item per physical line.',
-    'Use exactly four spaces per nesting level. Preserve the existing hierarchy.',
+    'Use exactly four spaces per nesting level. Preserve the existing hierarchy unless the task asks to change it.',
     'Convert bullet-like markers and enumerations into Markdown bullets.',
-    'Omit the first line of the outline unless its text changed.',
     'Do not use headings, code fences, introductory text, or closing commentary.',
     'Preserve all URLs exactly as-is.',
     'Remove empty lines and lines containing only dashes.',
-    'Join lines that are fragments of the same sentence.',
-    'Keep sentences and semicolon-separated clauses together in their original item; do not split them into new bullets.',
   ].join('\n');
 
   return {
@@ -453,6 +452,8 @@ registerPlugin({
 
       let replyBlocks = parseOutlineReply(replyText);
       const currentText = await session.document.getText(promptPath.row);
+      // The prompt does not ask the model to drop the first line; cut it out here
+      // when it repeats the line that sent the chat request.
       if (replyBlocks.length > 0 &&
           normalizeForMatch(blockText(replyBlocks[0])) === normalizeForMatch(currentText)) {
         replyBlocks = [
