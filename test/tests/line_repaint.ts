@@ -1,5 +1,5 @@
 import * as React from 'react';
-import BlockComponent from '../../src/assets/ts/components/block';
+import BlockComponent, { RowComponent } from '../../src/assets/ts/components/block';
 import { CursorsInfoTree } from '../../src/assets/ts/cursor';
 import SessionComponent from '../../src/assets/ts/components/session';
 import Path from '../../src/assets/ts/path';
@@ -93,6 +93,40 @@ describe('outline text repaint notifications', function() {
 });
 
 describe('outline edit lock repaint', function() {
+  it('repaints every row when the lock revision changes (row-level shouldComponentUpdate)', async function() {
+    const session = new InMemorySession();
+    await session.document.load([
+      {text: 'Prompt', children: ['Child', 'Grandchild']},
+    ]);
+    const prompt = (await session.document.getChildren(Path.root()))[0];
+    const child = (await session.document.getChildren(prompt))[0];
+    const cached = session.document.cache.get(child.row)!;
+    const cursorsTree = new CursorsInfoTree(Path.rootRow());
+    const props = {
+      session,
+      path: child,
+      cached,
+      cursorsTree,
+      cursorBetween: false,
+      onCharClick: undefined,
+      onClick: undefined,
+      style: {},
+      editLocksVersion: 0,
+    };
+    const row = new RowComponent(props);
+    row.render();
+    const rows = await session.document.getSubtreeRows(prompt.row);
+    const token = session.acquireEditLock(rows);
+    try {
+      // The row must re-render on the lock change even though nothing else changed.
+      assertEqual(row.shouldComponentUpdate({...props, editLocksVersion: 1}), true);
+      assertEqual(row.shouldComponentUpdate({...props, editLocksVersion: 1, cached: cached.setChildren(cached.children)}), true);
+      assertEqual(row.shouldComponentUpdate({...props, editLocksVersion: 1, cached}), true);
+    } finally {
+      session.releaseEditLock(token);
+    }
+  });
+
   it('repaints a Chat subtree and clears every visible lock cue on release', async function() {
     const session = new InMemorySession();
     await session.document.load([

@@ -20,6 +20,7 @@ type RowProps = {
   style: React.CSSProperties;
   cursorsTree: CursorsInfoTree;
   cursorBetween: boolean;
+  editLocksVersion: number;
 };
 export class RowComponent extends React.Component<RowProps, {}> {
   private renderedTheme: string = '';
@@ -55,9 +56,9 @@ export class RowComponent extends React.Component<RowProps, {}> {
   public shouldComponentUpdate(next: RowProps) {
     const previous = this.props;
     return this.renderedTheme !== themeSignature(next.session.clientStore) ||
+      next.editLocksVersion !== previous.editLocksVersion ||
       next.session !== previous.session || !next.path.is(previous.path) ||
       next.cached.info !== previous.cached.info ||
-      next.session.isRowEditLocked(next.path.row) !== previous.session.isRowEditLocked(previous.path.row) ||
       next.cursorsTree.cursor !== null || previous.cursorsTree.cursor !== null ||
       next.cursorsTree.visual !== previous.cursorsTree.visual ||
       Object.keys(next.cursorsTree.selected).join(',') !== Object.keys(previous.cursorsTree.selected).join(',') ||
@@ -232,6 +233,7 @@ export default class BlockComponent extends React.Component<BlockProps, {}> {
           }}
           cursorsTree={cursorsTree}
           cursorBetween={this.props.cursorBetween}
+          editLocksVersion={this.props.editLocksVersion}
           session={session} path={parent}
           onCharClick={this.props.onCharClick}
           cached={cached}

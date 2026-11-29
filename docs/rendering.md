@@ -99,7 +99,7 @@ the component.
 
 While an agent run holds an edit lock, the affected rows render with a
 locked cue (`node-text--locked` class and `aria-readonly`) and the blocks
-must not update. The two tests here pin the lock lifecycle:
+must not update. The three tests here pin the lock lifecycle:
 
 - Acquiring a lock flips the cue on every locked row (including nested rows)
   while unrelated siblings stay unlocked; releasing the lock repaints every
@@ -109,6 +109,12 @@ must not update. The two tests here pin the lock lifecycle:
   acquisition and release, stays referentially stable on the cached object
   across release, and settles back to false once the component has re-rendered
   against the released props.
+- `RowComponent.shouldComponentUpdate()` must also compare `editLocksVersion`.
+  Previously it compared `session.isRowEditLocked()` read from the live session
+  on both sides of the comparison, which was always equal, so every row skipped
+  re-render when the lock was acquired and only the cursor row painted the cue.
+  The revision is now threaded through `RowProps` and compared directly, so
+  every locked row repaints.
 
 Together the suites cover the two notification paths the outline depends on —
 `lineChanged` for text, `editLocksChanged` for lock state — and the memoization
@@ -129,6 +135,13 @@ the rendered outline; viewport virtualization is not implemented.
 breadcrumb text, and passes the cached document subtree to `BlockComponent`.
 Each block renders its own row and, when expanded, its children. The view root
 shows its children even if its stored collapsed flag is set.
+
+The session's `update()` is wrapped in `promiseDebounce`
+(`src/assets/ts/utils/functional.ts`): at most one update runs at a time and
+calls made while one is in flight coalesce into a single re-run. A rejected
+update logs through the shared logger and resets the debounce's `running` /
+`pending` flags, so a failure no longer wedges the repaint loop — the next
+trigger repaints normally.
 
 `CachedRowInfo` represents a row and its cached descendants. Document updates
 replace affected cached objects and propagate changes to ancestors. An ancestor

@@ -119,6 +119,7 @@ describe('outline rendering work', function() {
       session, cached, path: Path.root().child(1),
       cursorsTree: new CursorsInfoTree(Path.rootRow()), cursorBetween: false,
       onClick: undefined, onCharClick: undefined, style: {},
+      editLocksVersion: 0,
     };
     const row = new RowComponent(props);
     row.render();
