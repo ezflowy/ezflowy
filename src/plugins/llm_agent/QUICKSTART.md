@@ -93,8 +93,8 @@ streamed as children of the prompt node.
 
 After a completed turn, the status line is removed and its final status is
 merged into the `Agent resume [hermes:...] · done|error` line, which is
-appended as a plain child of the prompt, followed by an editable
-`Next prompt:` line (the `Agent resume` wrapper node is removed and its
+appended as a plain child of the prompt, with an editable `Next prompt:`
+line as its child (the `Agent resume` wrapper node is removed and its
 children are moved up one level). The parent resume line is removed only
 after the new resume line has been written, so the session ID is never lost
 in between. Edit the `Next prompt:` line and use the same shortcut to

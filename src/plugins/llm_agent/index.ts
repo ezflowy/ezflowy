@@ -142,15 +142,17 @@ export function settingsDialog(settings: Settings, options: {disableProvider?: b
 }
 
 async function findResumePath(path: Path, api: PluginApi): Promise<Path | null> {
-  // Legacy layout: the resume line is an ancestor of the selected node.
+  // Legacy layout and current layout: the resume line is an ancestor of the
+  // selected node (the follow-up), wrapping it.
   let current: Path | null = path;
   while (current && !current.isRoot()) {
     if (resumePattern.test(await api.session.document.getText(current.row))) { return current; }
     current = current.parent;
   }
-  // Current layout: the resume line is a sibling of the selected node (the
-  // follow-up), both children of the prompt node. Only apply the sibling
-  // lookup for nested nodes — a top-level prompt node re-triggers a fresh run.
+  // Older flat-sibling layout: the resume line is a sibling of the selected
+  // node (the follow-up), both children of the prompt node. Only apply the
+  // sibling lookup for nested nodes — a top-level prompt node re-triggers a
+  // fresh run.
   const parent = path.parent;
   if (parent && !parent.isRoot()) {
     for (const sibling of await api.session.document.getChildren(parent)) {
@@ -366,16 +368,16 @@ registerPlugin({
         if (sessionId) {
           await api.setData(resumeSettingsKey({provider, sessionId}), {cwd: settings.cwd});
         }
-        // Append the merged resume line and the follow-up below the reply as
-        // plain children of the prompt: the Agent resume wrapper node is
-        // removed and its children are moved up one level, so nothing is lost.
+        // Append the merged resume line as a plain child of the prompt and
+        // the follow-up as a child of the resume line: the Agent resume wrapper
+        // node is removed and its children are moved up one level, so nothing
+        // is lost.
         if (completion.canResume && sessionId) {
           await session.bypassEditLocks(async () => {
             const resumeIndex = (await session.document.getChildren(sourcePath)).length;
-            const blocks: Array<SerializedBlock> = [{
-              text: agentResumeLine(provider, sessionId, code),
-            }, {text: completion.followUp}];
-            await session.addBlocks(sourcePath, resumeIndex, blocks);
+            const blocks: Array<SerializedBlock> = [{text: agentResumeLine(provider, sessionId, code)}];
+            const [resumeRow] = await session.addBlocks(sourcePath, resumeIndex, blocks);
+            await session.addBlocks(resumeRow, 0, [{text: completion.followUp}]);
           });
         }
         // Remove the parent resume line only after the new resume line has
