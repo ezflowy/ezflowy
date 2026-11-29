@@ -22,3 +22,12 @@ keyDefinitions.registerAction(new Action(
   },
 ));
 
+
+keyDefinitions.registerAction(new Action(
+  'format-outline',
+  'Format selected node and descendants without an LLM',
+  async function({ session }) {
+    await session.formatSelectedOutline();
+  },
+  { sequence: SequenceAction.DROP },
+));

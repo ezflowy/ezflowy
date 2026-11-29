@@ -1,0 +1,29 @@
+- What is the overlap/difference between current tslint and eslint rules?
+- - Both linters run clean today, but they're doing different jobs — and one is effectively dead in this repo. Here's the picture:
+-   - What each is- tslint 4.5.1 (lint script, part of verify): a formatting/structure gate.
+-     - Almost every rule in tslint.json is style-related: indent, one-line, whitespace, quotemark, semicolon, max-line-length 140, member-ordering, member-access, typedef, jsdoc-format, comment-format, align, curly, eofline, radix, no-bitwise, no-debugger, no-empty, no-string-literal, no-var-keyword, no-var-requires, no-trailing-whitespace, typedef-whitespace, label-position, class-name.
+-   - eslint (react-app + react-app/jest config in package.json, via npx eslint and react-scripts during build): a correctness gate with a React/a11y bias.
+-     - Explicitly style-light by design — it enforces logic and JSX/hooks/accessibility, not formatting.
+- - Overlap (same concern, both enforce)
+-   - Equality: tslint triple-equals (allow-null-check) ↔ eslint eqeqeq smart
+-   - no-eval- switch default + fall-through: tslint switch-default + no-switch-case-fall-through ↔ eslint default-case (with commentPattern "^no default$") + no-fallthrough- no-conditional-assignment ↔ no-cond-assign (except-parens)
+-   - no-unused-expressions: eslint is more lenient (allows short-circuit/ternary/tagged templates)
+-   - no-use-before-declare ↔ no-use-before-define (eslint config sets functions/classes/variables/typedefs all false, so it's nearly toothless)
+-   - no-duplicate-variable ↔ @typescript-eslint/no-redeclare
+-   - no-useless-constructor: eslint (@typescript-eslint) vs. tslint doesn't have it — actually that's eslint-only. Fine.
+-   - tslint-only (no eslint equivalent enabled)
+-     - align, curly, eofline, indent, jsdoc-format, label-position, max-line-length, member-access, member-ordering, no-arg, no-bitwise, no-debugger, no-empty, no-shadowed-variable, no-string-literal, no-trailing-whitespace, no-var-keyword, no-var-requires, one-line, quotemark, radix, semicolon, trailing-comma (off), typedef, typedef-whitespace, whitespace, class-name, comment-format.
+-   - eslint-only (not in tslint)
+-     - React/JSX: jsx-uses-vars, jsx-no-undef, jsx-no-duplicate-props, jsx-no-target-blank, jsx-pascal-case, jsx-no-comment-textnodes, no-typos, no-danger-with-children, no-direct-mutation-state, no-is-mounted, require-render-return, style-prop-object, forbid-foreign-prop-types
+-     - Hooks: rules-of-hooks (error), exhaustive-deps (warn)
+-     - a11y: ~16 jsx-a11y rules (alt-text, anchor-is-valid, aria-*, heading-has-content, iframe-has-title, scope, etc.)
+-     - Imports: import/first (error), import/no-amd, import/no-webpack-loader-syntax, no-anonymous-default-export
+-     - @typescript-eslint: no-unused-vars (warn), no-use-before-define, no-unused-expressions, consistent-type-assertions, no-array-constructor, no-useless-constructor
+-     - Other correctness: no-undef (error, off for TS), no-restricted-globals (confusing browser globals), default-case, no-mixed-operators, rest-spread-spacing, strict never, unicode-bom, use-isnan, valid-typeof, getter-return, array-callback-return, require-yield, no-cond-assign, no-const-assign, no-fallthrough, no-labels, no-mixed-operators, no-new-func/object/symbol/wrappers, no-self-assign/compare, no-template-curly-in-string, no-this-before-super, no-throw-literal, no-unreachable, no-useless-*, dot-location, new-parens, getter-return, use-isnan, valid-typeof, rest-spread-spacing, unicode-bom.
+- - Dead config in this repo
+-   - jest/testing-library rules (react-app/jest): never match — tests live in test/tests/*.ts, not **/*.spec.*`/`**/*.test.*`/`__tests__
+-   - flowtype rules (define-flow-type, require-valid-file-annotation, use-flow-type): this is a TypeScript project, no flow annotations
+-   - no-undef and @typescript-eslint/no-redeclare etc.: partially redundant with tsc (deliberately off for TS files)
+- - Practical takeaway: tslint is the style/structure gate; eslint is the correctness/React gate.
+-   - The real gap today isn't tslint-vs-eslint — it's that (a) tslint 4.5.1 is ancient and only survives because of the fileExists patch, and (b) eslint is only run ad hoc (npx eslint) or during npm run build; there's no eslint npm script, so it's not in verify.
+-     - Worth noting the two are complementary, not interchangeable — but the long-term fix is dropping tslint in favor of eslint (or eslint+stylistic), which would eliminate the two-linter split AGENTS.md flags.

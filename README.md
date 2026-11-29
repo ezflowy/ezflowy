@@ -28,6 +28,7 @@ This is a productivity tool which draws some inspiration from workflowy and vim.
 - Other
   - data import from or export as text file (native Vimflowy format or Workflowy-compatible format)
   - copy the selected bullet and its descendants as Markdown with Ctrl+M (works in normal and insert modes)
+  - [format the selected bullet and descendants locally](docs/formatting.md) with Cmd+Shift+F or Ctrl+Shift+F (normal and insert modes, no LLM needed): repair embedded Markdown nesting (including more-indented rows immediately following the selection) and split periods/semicolons into child nodes
   - loads data lazily (good for huge documents)
   - global and local subtree search (not like vim's; see [search documentation](docs/search.md))
   - cloning (bullets duplicated in multiple locations in a document)

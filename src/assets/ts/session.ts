@@ -11,6 +11,7 @@ import Path from './path';
 import Document, { InMemoryDocument } from './document';
 import Mutation from './mutations';
 import Menu from './menu';
+import { blockChildren, blockText, outlineIndent, parseOutlineReply, splitOutlineSentences } from '../../shared/outline_format';
 
 import * as Modes from './modes';
 
@@ -286,6 +287,81 @@ export default class Session extends EventEmitter {
     } else {
       throw new errors.UnexpectedValue('mimetype', mimetype);
     }
+  }
+
+  public async formatSelectedOutline() {
+    const selected = this.cursor.path;
+    const following: Array<Path> = [];
+    const selectedText = await this.document.getText(selected.row);
+    const selectedLevel = outlineIndent(selectedText.split('\n')[0], true);
+    if (selected.parent) {
+      const siblings = await this.document.getChildren(selected.parent);
+      const index = siblings.findIndex(sibling => sibling.row === selected.row);
+      for (const sibling of siblings.slice(index + 1)) {
+        const text = await this.document.getText(sibling.row);
+        if (outlineIndent(text.split('\n')[0], true) <= selectedLevel) {
+          break;
+        }
+        following.push(sibling);
+      }
+    }
+    const rows = await this.document.getSubtreeRows(selected.row);
+    for (const sibling of following) {
+      rows.push(...await this.document.getSubtreeRows(sibling.row));
+    }
+    if (rows.some(row => this.isRowEditLocked(row))) {
+      this.showMessage('Cannot format: subtree is being edited by an active request', { text_class: 'error' });
+      return;
+    }
+    for (const sibling of following) {
+      await this.do(new mutations.MoveBlock(sibling, selected, -1));
+    }
+    const visited = new Set<Row>();
+    const walk = async (path: Path) => {
+      if (visited.has(path.row)) {
+        return;
+      }
+      visited.add(path.row);
+      // Read sibling indentation together before stripping their list markers.
+      // Move original rows so metadata, collapse state and clone links survive repair.
+      const stack: Array<{ level: number, path: Path }> = [];
+      for (const child of await this.document.getChildren(path)) {
+        const childText = await this.document.getText(child.row);
+        const level = outlineIndent(childText.split('\n')[0], true);
+        while (stack.length && stack[stack.length - 1].level >= level) {
+          stack.pop();
+        }
+        let repairedPath = child;
+        if (stack.length) {
+          const parent = stack[stack.length - 1].path;
+          if (await this.do(new mutations.MoveBlock(child, parent, -1))) {
+            repairedPath = parent.extend([child.row]);
+          }
+        }
+        stack.push({ level, path: repairedPath });
+      }
+      for (const child of await this.document.getChildren(path)) {
+        await walk(child);
+      }
+      const text = await this.document.getText(path.row);
+      if (!text.trim()) {
+        return;
+      }
+      const blocks = splitOutlineSentences(parseOutlineReply(text));
+      const first = blocks[0];
+      const formattedText = blockText(first);
+      if (formattedText !== text) {
+        await this.do(new mutations.ChangeChars(path.row, 0, text.length, undefined, formattedText.split('')));
+      }
+      // Embedded multiline Markdown stays within the selected row's subtree.
+      const children = [...blockChildren(first), ...blocks.slice(1)];
+      if (children.length) {
+        await this.addBlocks(path, 0, children);
+      }
+    };
+    await walk(selected);
+    await this.cursor.setCol(Math.min(this.cursor.col, await this.curLineLength()));
+    this.showMessage('Outline formatted', { text_class: 'success' });
   }
 
   public async exportSelectedMarkdown() {

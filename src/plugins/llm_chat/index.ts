@@ -1,7 +1,11 @@
 import Path from '../../assets/ts/path';
 import { registerPlugin, PluginApi } from '../../assets/ts/plugins';
-import { SerializedBlock } from '../../assets/ts/types';
+import {
+  blockChildren, blockText, cleanLine, normalizeOutlineText, parseOutlineReply, splitOutlineSentences,
+} from '../../shared/outline_format';
 import './index.sass';
+
+export { parseOutlineReply, splitOutlineSentences } from '../../shared/outline_format';
 
 const pluginName = 'LLM Chat';
 const defaultProviderUrl = 'https://api.openai.com/v1/chat/completions';
@@ -13,106 +17,32 @@ type Settings = {
   apiKey: string;
 };
 
-type OutlineNode = {
-  text: string;
-  children: Array<OutlineNode>;
-};
-
 function getIndent(depth: number): string {
   let prefix = new Array(depth).join('    ');
   return depth === 0 ? prefix : prefix + '* ';
 }
 
-function cleanLine(text: string): string {
-  // return text;
-  let cleaned = text.trim();
-  while (true) {
-    const next = cleaned
-      .replace(/^[-*+•◦▪‣·]\s+/, '')
-      .replace(/^\d+[.]\s+/, '')
-      .replace(/^\[[ xX]\]\s+/, '')
-      .trimStart();
-    if (next === cleaned) {
-      break;
-    }
-    cleaned = next;
-  }
-  return cleaned.trim();
-}
+export function buildChatRequest(model: string, outline: string) {
+  const instructions = [
+    'Help with this outline. Follow any task instructions in the outline.',
+    'Return only raw Markdown list items, one item per physical line.',
+    'Use exactly four spaces per nesting level. Preserve the existing hierarchy.',
+    'Convert bullet-like markers and enumerations into Markdown bullets.',
+    'Omit the first line of the outline unless its text changed.',
+    'Do not use headings, code fences, introductory text, or closing commentary.',
+    'Preserve all URLs exactly as-is.',
+    'Remove empty lines and lines containing only dashes.',
+    'Join lines that are fragments of the same sentence.',
+    'Keep sentences and semicolon-separated clauses together in their original item; do not split them into new bullets.',
+  ].join('\n');
 
-function startsWithBulletMarker(text: string): boolean {
-  return /^\s*\*+\s+[-*+•◦▪‣·]\s+/.test(text);
-}
-
-function parseOutlineReply(reply: string): Array<SerializedBlock> {
-  const roots: Array<OutlineNode> = [];
-  const stack: Array<{ level: number, node: OutlineNode }> = [];
-
-  reply.replace(/\r/g, '').split('\n').forEach((line) => {
-    if (!line.trim()) {
-      return;
-    }
-
-    const spaces = (line.match(/^\s*/) || [''])[0]
-      .replace(/\t/g, '  ')
-      .length;
-    let level = Math.floor(spaces / 4);
-    if (startsWithBulletMarker(line)) {
-      level += 1;
-    }
-
-    const text = cleanLine(line);
-    if (!text) {
-      return;
-    }
-
-    const node: OutlineNode = { text, children: [] };
-
-    while (stack.length && stack[stack.length - 1].level >= level) {
-      stack.pop();
-    }
-
-    if (!stack.length) {
-      roots.push(node);
-    } else {
-      stack[stack.length - 1].node.children.push(node);
-    }
-
-    stack.push({ level, node });
-  });
-
-  if (!roots.length) {
-    return [cleanLine(reply) || '(no response)'];
-  }
-
-  const toSerialized = (node: OutlineNode): SerializedBlock => {
-    if (!node.children.length) {
-      return node.text;
-    }
-    return {
-      text: node.text,
-      children: node.children.map(toSerialized),
-    };
+  return {
+    model,
+    temperature: 0,
+    // Both Ollama and oMLX accept this for Gemma 4. Other models retain their reasoning defaults.
+    ...(/gemma[-_ ]?4/i.test(model) ? { reasoning_effort: 'none' } : {}),
+    messages: [{ role: 'user', content: `${instructions}\n\nOutline:\n${normalizeOutlineText(outline)}` }],
   };
-
-  return roots.map(toSerialized);
-}
-
-function blockText(block: SerializedBlock): string {
-  if (typeof block === 'string') {
-    return block;
-  }
-  if ('clone' in block) {
-    return '';
-  }
-  return block.text;
-}
-
-function blockChildren(block: SerializedBlock): Array<SerializedBlock> {
-  if (typeof block === 'string' || ('clone' in block)) {
-    return [];
-  }
-  return block.children || [];
 }
 
 function normalizeForMatch(text: string): string {
@@ -468,29 +398,7 @@ registerPlugin({
         const response = await fetch(settings.providerUrl, {
           method: 'POST',
           headers,
-          body: JSON.stringify({
-            model: settings.model,
-            messages: [{
-              role: 'user',
-              content:
-                'Help with this outline. ' +
-
-                'Formatting instructions:' +
-                "Don't include the first line of the outline text in the response, unless it changed." +
-                'Return everything in raw markdown. ' +
-                'Convert anything which looks like a bullet into markdown list format. ' +
-                'Convert enumerations into bullets. ' +
-                'Use 4 spaces for indentation. ' +
-                'Do not use any markdown header syntax.' +
-                'Preserve all URLs exactly as-is.\\n\\n' +
-
-                'Features:' +
-                'Remove lines which are empty or only contain dashes. ' +
-                'Join sentences which are split across lines. ' +
-                'Within text blocks, split sentences into separate lines and indent one level under the first sentence of the block. ' +
-                `\\n\\n${outline}`,
-            }],
-          }),
+          body: JSON.stringify(buildChatRequest(settings.model, outline)),
         });
 
         const payload = await response.json();
@@ -520,6 +428,7 @@ registerPlugin({
           ...replyBlocks.slice(1),
         ];
       }
+      replyBlocks = splitOutlineSentences(replyBlocks);
       if (replyBlocks.length === 0) {
         session.showMessage('LLM reply contained no new bullets to add', { text_class: 'error' });
         return;
