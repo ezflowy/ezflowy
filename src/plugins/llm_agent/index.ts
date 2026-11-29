@@ -1,7 +1,6 @@
 import { agentResponseLines } from '../../shared/agent_output';
 import Path from '../../assets/ts/path';
 import { PluginApi, registerPlugin } from '../../assets/ts/plugins';
-import { SerializedBlock } from '../../assets/ts/types';
 import logger from '../../shared/utils/logger';
 import './index.sass';
 
@@ -33,10 +32,6 @@ export type AgentCompletion = {
   canResume: boolean,
   followUp: string,
 };
-
-export function agentResumeLine(provider: Provider, sessionId: string, code: number): string {
-  return `Agent resume [${provider}:${sessionId}] · ${code === 0 ? 'done' : 'error'}`;
-}
 
 export function agentCompletion(response: string, code: number, error: string, sessionId: string = ''): AgentCompletion {
   if (code === 0) {
@@ -205,17 +200,24 @@ registerPlugin({
     // A resume session belongs to the provider that created it; the dialog
     // disables Agent while resuming, so this only guards against stale paths.
     const resumeSession = resolveResume(resume, provider);
-    const outputIndex = (await session.document.getChildren(sourcePath)).length;
-    const rows = await session.addBlocks(sourcePath, outputIndex, [
+    if (sourcePath.parent == null) {
+      session.showMessage('Cannot run an agent from the root node', {text_class: 'error'});
+      return;
+    }
+    const parentPath = sourcePath.parent;
+    const parentRow = parentPath.row;
+    // The status line and the response lines are siblings of the trigger
+    // node (same level, below it); no Agent response wrapper node exists.
+    const statusIndex = (await session.document.indexInParent(sourcePath)) + 1;
+    const rows = await session.addBlocks(parentPath, statusIndex, [
       {text: `Agent status [starting · ${provider}]`},
-      {text: 'Agent response', children: ['…']},
+      '…',
     ]);
     const statusPath = rows[0];
-    const responsePath = rows[1];
-    const responseRows: Array<Path> = [(await session.document.getChildren(responsePath))[0]];
+    const responseRows: Array<Path> = [rows[1]];
     const outputLock = session.acquireEditLock([
       ...(await session.document.getSubtreeRows(statusPath.row)),
-      ...(await session.document.getSubtreeRows(responsePath.row)),
+      ...responseRows.map(path => path.row),
     ]);
     let outputLocked = true;
     const releaseOutputLock = () => {
@@ -253,15 +255,17 @@ registerPlugin({
           const lines = content.length ? content : ['…'];
           if (responseRows.length > lines.length) {
             await session.bypassEditLocks(async () => {
-              await session.delBlocks(responsePath.row, lines.length, responseRows.length - lines.length, {noSave: true});
+              const statusIdx = await session.document.indexInParent(statusPath);
+              await session.delBlocks(parentRow, statusIdx + 1 + lines.length, responseRows.length - lines.length, {noSave: true});
             });
             responseRows.splice(lines.length);
             renderedLines.splice(lines.length);
           }
           while (responseRows.length < lines.length) {
-            const added = await session.bypassEditLocks(
-              async () => await session.addBlocks(responsePath, -1, [''])
-            );
+            const added = await session.bypassEditLocks(async () => {
+              const statusIdx = await session.document.indexInParent(statusPath);
+              return await session.addBlocks(parentPath, statusIdx + 1 + responseRows.length, ['']);
+            });
             responseRows.push(added[0]);
             renderedLines.push('');
             if (outputLocked) { session.extendEditLock(outputLock, added.map(path => path.row)); }
@@ -328,37 +332,21 @@ registerPlugin({
         if (renderInFlight) { await renderPromise; }
         render();
         await renderPromise;
+        await setText(api, statusPath, `Agent status [${code === 0 ? 'done' : 'error'} · ${provider}]`);
         if (sessionId) {
           await api.setData(resumeSettingsKey({provider, sessionId}), {cwd: settings.cwd});
         }
-        // Reformat into the final layout: response lines are direct children
-        // of the prompt node, the status/response wrapper nodes are removed,
-        // and the final status is merged into the resume line.
-        const lines = agentResponseLines(response);
-        const finalLines = lines.length ? lines : ['(no response)'];
-        const blocks: Array<SerializedBlock> = finalLines.map((line) => ({text: line}));
+        // Append the resume section below the response, at the same level.
         if (completion.canResume && sessionId) {
-          blocks.push({
-            text: agentResumeLine(provider, sessionId, code),
-            children: [completion.followUp],
+          await session.bypassEditLocks(async () => {
+            const statusIdx = await session.document.indexInParent(statusPath);
+            const resumeIndex = statusIdx + 1 + responseRows.length;
+            await session.addBlocks(parentPath, resumeIndex, [{
+              text: `Agent resume [${provider}:${sessionId}]`,
+              children: [completion.followUp],
+            }]);
           });
         }
-        await session.bypassEditLocks(async () => {
-          let children = await session.document.getChildren(sourcePath);
-          let responseIndex = children.findIndex(p => p.row === responsePath.row);
-          if (responseIndex !== -1) {
-            await session.delBlocks(sourcePath.row, responseIndex, 1, {noSave: true});
-          }
-          children = await session.document.getChildren(sourcePath);
-          const statusIndex = children.findIndex(p => p.row === statusPath.row);
-          if (statusIndex !== -1) {
-            await session.delBlocks(sourcePath.row, statusIndex, 1, {noSave: true});
-          }
-          const insertAt = (await session.document.getChildren(sourcePath)).length;
-          if (blocks.length) {
-            await session.addBlocks(sourcePath, insertAt, blocks);
-          }
-        });
       } catch (error) {
         logger.error('LLM Agent finalize failed', error);
       } finally {

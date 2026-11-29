@@ -9,7 +9,7 @@ import Path from '../../src/assets/ts/path';
 import { PluginApi } from '../../src/assets/ts/plugins';
 import { InMemory } from '../../src/shared/data_backend';
 import {
-  agentCompletion, agentRunSettings, agentResumeLine, buildAgentPrompt, llmAgentMappings,
+  agentCompletion, agentRunSettings, buildAgentPrompt, llmAgentMappings,
   resolveResume, resumePattern, settingsDialog,
 } from '../../src/plugins/llm_agent';
 import { commandFor, stripLeadingBlankLines, cursorSessionName } from '../../server/agent_server';
@@ -125,12 +125,6 @@ describe('LLM Agent plugin', function() {
     if (completion.response !== '(no response)' || !completion.canResume || completion.followUp !== 'Next prompt: ') {
       throw new Error('Successful completion behavior changed');
     }
-  });
-
-  it('merges the final status into the resume line', function() {
-    assert.equal(agentResumeLine('hermes', 'sess-1', 0), 'Agent resume [hermes:sess-1] · done');
-    assert.equal(agentResumeLine('codex', 'sess-2', 1), 'Agent resume [codex:sess-2] · error');
-    assert.equal(agentResumeLine('cursor', 'sess-3', 2), 'Agent resume [cursor:sess-3] · error');
   });
 
   it('matches legacy and status-merged resume lines', function() {
