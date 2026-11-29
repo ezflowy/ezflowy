@@ -34,7 +34,7 @@ describe('outline rendering work', function() {
     const cached = cachedRow(Path.rootRow(), children);
     const props: React.ComponentProps<typeof BlockComponent> = {
       session, cached, path: Path.root(), cursorsTree: cursorTree(1),
-      cursorBetween: false, topLevel: true,
+      cursorBetween: false, topLevel: true, editLocksVersion: 0,
       onCharClick: undefined, onLineClick: undefined, onBulletClick: undefined,
       fetchData: () => undefined,
     };
