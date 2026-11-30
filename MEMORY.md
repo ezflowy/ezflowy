@@ -265,3 +265,10 @@
 - Verification on Node 22.22.2: `npm run verify` passed TSLint, TypeScript, and 331 Mocha tests (including both regression tests). Live browser check on a dev server: locking the subtree of the `Features` row painted locked cues on exactly the visible subtree rows (15 of them) and released back to 0; rows outside the subtree stayed unlocked. The stale static build on port 3000 predates this fix — use a fresh dev server (e.g. `PORT=3100 npm start`) for live checks.
 
 Upstream (phaze9/vimflowy PR #3, merged as f4b2d3a) carries the same promiseDebounce hardening — the fork's section subsumes it; the row-level edit-lock fix remains fork-only.
+
+## Cursor session titles
+
+- Fresh Cursor agent chats were always titled "New Agent". `server/agent_server.ts` now adds `--name <title>` to fresh `cursor-agent` invocations (never to resumed runs, which keep their existing title).
+- The title comes from the exported `cursorSessionName(prompt)` helper: first nonblank prompt line, whitespace collapsed, truncated to 60 chars with `...`. Blank prompts skip the flag.
+- `--name` is third-party-documented (the official Cursor CLI parameters page does not list it); the flag also appears in the Cursor app bundle. `cursor-agent` was not on this shell's PATH, so live verification against the installed binary remains pending. Restart the bridge after updating it.
+- Regression coverage in `test/tests/llm_agent.ts` checks fresh args (name + prompt), resume args (no name), truncation, and blank prompts. `npm test` passed (331 tests).
