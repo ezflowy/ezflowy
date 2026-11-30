@@ -177,10 +177,8 @@
 
 ## Cursor session titles (2026-11-28)
 
-- Cursor chats created through the bridge were always titled "New Agent". `server/agent_server.ts` now adds `--name <title>` to fresh `cursor-agent` invocations (never to resumed runs, which keep their existing title).
-- The title comes from the new exported `cursorSessionName(prompt)` helper: first nonblank prompt line, whitespace collapsed, truncated to 60 chars with `...`. Blank prompts skip the flag.
-- `--name` is third-party-documented (the official Cursor CLI parameters page does not list it); the flag also appears in the Cursor app bundle. `cursor-agent` was not on this shell's PATH, so live verification against the installed binary remains pending. Restart the bridge after updating.
-- Regression coverage in `test/tests/llm_agent.ts` checks fresh args (name + prompt), resume args (no name), truncation, and blank prompts. `npm run verify`-equivalent passed: TSLint, `tsc --noEmit`, and 286 Mocha tests (one pre-existing unrelated failure in line_repaint — also fails on the clean tree).
+- Fresh Cursor chats are titled "New Agent" by the Cursor app. A `--name` flag was briefly added for fresh invocations, based on third-party docs; the installed CLI (2026.11.22, at `/Users/ivo.sele/.local/bin/cursor-agent`) has no such flag — it is silently ignored — so the flag was removed. Chat titles cannot be set from the bridge today.
+- The bridge spawns `cursor-agent` via its own `PATH`, which does not include the installed binary's directory; the Cursor chat path in the bridge is unverified. Regression test in `test/tests/llm_agent.ts` asserts fresh invocations carry no title flag.
 
 ## LLM Agent streaming render fix (2026-11-28)
 
@@ -268,7 +266,4 @@ Upstream (phaze9/vimflowy PR #3, merged as f4b2d3a) carries the same promiseDebo
 
 ## Cursor session titles
 
-- Fresh Cursor agent chats were always titled "New Agent". `server/agent_server.ts` now adds `--name <title>` to fresh `cursor-agent` invocations (never to resumed runs, which keep their existing title).
-- The title comes from the exported `cursorSessionName(prompt)` helper: first nonblank prompt line, whitespace collapsed, truncated to 60 chars with `...`. Blank prompts skip the flag.
-- `--name` is third-party-documented (the official Cursor CLI parameters page does not list it); the flag also appears in the Cursor app bundle. `cursor-agent` was not on this shell's PATH, so live verification against the installed binary remains pending. Restart the bridge after updating it.
-- Regression coverage in `test/tests/llm_agent.ts` checks fresh args (name + prompt), resume args (no name), truncation, and blank prompts. `npm test` passed (331 tests).
+- Same as above (2026-11-28 section): the `--name` flag was removed because the installed CLI (2026.11.22) does not support it; chat titles cannot be set from the bridge. See that section for the full history.

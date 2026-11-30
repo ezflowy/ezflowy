@@ -58,10 +58,10 @@ These options were checked against the installed CLI help. See the
 
 ### Cursor
 
-The bridge starts `cursor-agent -p --output-format stream-json` and adds
-`--name <first prompt line>` for fresh sessions so the chat is titled after
-the prompt instead of "New Agent"; follow-ups use `--resume SESSION_ID`
-without `--name`. Cursor documents history and direct
+The bridge starts `cursor-agent -p --output-format stream-json`. Follow-ups
+add `--resume SESSION_ID`. The installed CLI (2026.11.22) has no `--name` or
+`--title` option, so fresh chats are always titled "New Agent" by the app —
+the flag is silently ignored, not honored. Cursor documents history and direct
 resume commands:
 
 ```sh
@@ -69,10 +69,12 @@ cursor-agent ls
 cursor-agent --resume SESSION_ID
 ```
 
-Local persistence and history visibility have not been verified: `cursor-agent`
-was unavailable in the shell used for the check. Ensure it is on the bridge's
-`PATH`. This describes CLI history; visibility in the Cursor editor was not
-verified.
+The installed CLI lives at `/Users/ivo.sele/.local/bin/cursor-agent` and is not
+on the bridge's `PATH` (the bridge resolves `cursor-agent` through its own
+`PATH`, which does not include that directory). Local persistence and history
+visibility remain unverified; if the bridge is meant to use Cursor, the binary
+must be on its `PATH`. This describes CLI history; visibility in the Cursor
+editor was not verified.
 
 ### Hermes
 

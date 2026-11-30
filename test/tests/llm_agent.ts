@@ -13,7 +13,7 @@ import {
   resolveResume, resumePattern, settingsDialog,
 } from '../../src/plugins/llm_agent';
 import { blockText } from '../../src/shared/outline_format';
-import { commandFor, stripLeadingBlankLines, cursorSessionName } from '../../server/agent_server';
+import { commandFor, stripLeadingBlankLines } from '../../server/agent_server';
 
 describe('LLM Agent plugin', function() {
   it('prefills resume settings from the session while retaining current bridge credentials', async function() {
@@ -244,14 +244,17 @@ describe('LLM Agent plugin', function() {
     ]);
   });
 
-  it('names fresh Cursor sessions after the first prompt line and leaves resumed sessions unchanged', function() {
+  it('passes fresh Cursor sessions without a title flag and resumed sessions unchanged', function() {
+    // The installed cursor-agent (2026.11.22) has no --name/--title option; fresh
+    // chats are titled by the app, not by the CLI. Fresh invocations must therefore
+    // carry no title flag.
     const fresh = commandFor({
       type: 'run', requestId: 'r1', provider: 'cursor',
       prompt: 'Fix the failing tests\n- more details', cwd: '/tmp/repo', token: 't',
     });
     assert.equal(fresh.command, 'cursor-agent');
     assert.deepEqual(fresh.args, [
-      '-p', '--output-format', 'stream-json', '--name', 'Fix the failing tests',
+      '-p', '--output-format', 'stream-json',
       'Fix the failing tests\n- more details',
     ]);
     const resume = commandFor({
@@ -261,9 +264,6 @@ describe('LLM Agent plugin', function() {
     assert.deepEqual(resume.args, [
       '-p', '--output-format', 'stream-json', '--resume', 'session-123', 'again',
     ]);
-    assert.equal(cursorSessionName('\n\n  a long line of text that keeps going and going and going and going\n'),
-      'a long line of text that keeps going and going and going...');
-    assert.equal(cursorSessionName('   '), '');
   });
 });
 
