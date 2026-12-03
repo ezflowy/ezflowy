@@ -25,7 +25,7 @@
 ## LLM Agent plugin
 
 - The LLM Agent plugin is implemented in `src/plugins/llm_agent/` and registered from `src/plugins/index.ts`.
-- Ctrl/Cmd-Shift-A sends the current node to Codex, Cursor, or Hermes through the local bridge in `server/agent_server.ts`.
+- Ctrl/Cmd-Shift-A sends the current node to Codex, Grok, or Hermes through the local bridge in `server/agent_server.ts`.
 - The bridge uses each CLI's structured streaming mode, binds to `127.0.0.1:7331` by default, and requires the token printed at startup or supplied through `EZFLOWY_AGENT_TOKEN`.
 - Agent status and response lines are updated incrementally in rows owned by the run, so edits elsewhere in the outline remain independent.
 - The run's output nodes are children of the trigger node (as of 2026-11-29): `Agent status` and the reply rows are nested under the prompt, and the final `Agent resume [provider:session-id] · done|error` line is appended as a plain child line after the reply, with an editable `Next prompt:` line as its child (no `Agent response` or `Agent resume` wrapper node), so streamed replies no longer render with double indentation. The edit lock covers both the status and response rows.
@@ -35,7 +35,7 @@
 - Prompt serialization uses `buildAgentPrompt`: include the selected node and all descendants in outline order as nested list items, including collapsed descendants. Strip `Next prompt:` or `Answer:` from the selected node's text.
 - If any descendant starts with `Agent resume` or `Agent status`, send only the selected node's text and exclude all descendants. The selected node itself does not trigger this rule: selecting the only `Agent resume` node includes all its descendants. Follow-ups still use the selected node's or nearest ancestor's saved provider session.
 - Verification on 2026-11-16: `npm run verify` passed with 270 tests and targeted ESLint passed for prompt serialization. An additional selected-resume regression test subsequently passed with all 6 LLM Agent tests.
-- Codex runs bypass sandboxing and approval prompts; Cursor/Grok runs use `--always-approve` (see the 2026-12-03 section). Hermes does not auto-approve. Native mid-turn request/response support requires provider-specific adapters.
+- Codex runs bypass sandboxing and approval prompts; Grok runs use `--always-approve` (see the 2026-12-03 section). Hermes does not auto-approve. Native mid-turn request/response support requires provider-specific adapters.
 - Start the bridge with `npm run agent-server`; configure its URL, token, working directory, and default provider through the LLM Agent plugin action.
 - The settings dialog now opens on every run, not just when the working directory or token was missing (first-run-only dialog removed on 2026-11-17): the run action always shows the prefilled dialog before running, canceling aborts the run, and submitted values are saved. `QUICKSTART.md` was updated to describe the per-run dialog.
 - The original leading-blank fix (2026-11-17) was incomplete: metadata events and split whitespace chunks could consume its one-shot state. Superseded by the per-run streaming filter and renderer filtering described below; restart the bridge after updating.
@@ -276,3 +276,9 @@ Upstream (phaze9/vimflowy PR #3, merged as f4b2d3a) carries the same promiseDebo
 - `turnFinished` recognizes `result` and `end`; `settleRun` turns a zero exit without completion into a failure, using stderr or `Agent exited before answering`. The completion requirement is scoped to Cursor so successful Codex and Hermes turns are not rejected. The shared line parser also handles a final JSON event without a trailing newline.
 - Updated plugin README and quickstart with provider approval behavior, Grok history commands, completion handling, and bridge restart instructions. Removed obsolete machine-specific PATH claims from the README.
 - Verified under Node 22.22.2: `npm run verify` passed (332 tests), targeted ESLint passed, and `git diff --check` passed. Regression tests cover fresh/resumed Cursor flags and early-exit settlement. A live Grok tool run was not repeated in this account. Restart `npm run agent-server` to load the updated bridge.
+
+## Cursor → Grok rename (2026-12-03)
+
+- Provider `cursor` was renamed to `grok` throughout the LLM Agent plugin and bridge: `Provider` type, resume pattern (new lines emit `grok`; legacy `cursor` lines still parse and normalize to `grok`), settings validation, dialog options, and the bridge's command construction. The Grok Build CLI is invoked as `grok` (was `cursor-agent`); `-p --always-approve --output-format stream-json` and `--resume SESSION_ID` are unchanged.
+- Legacy saved sessions keep working: `resume:cursor:<id>` settings keys are still read as a fallback, and `resume:cursor:<id>` resume lines resolve to `grok`. Legacy `cursor` settings values normalize to `grok`.
+- Restart `npm run agent-server` to load the renamed bridge; verify the `grok` binary is on the bridge's `PATH`.

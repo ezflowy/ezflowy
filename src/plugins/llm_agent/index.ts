@@ -7,7 +7,7 @@ import { MoveBlock } from '../../assets/ts/mutations';
 import logger from '../../shared/utils/logger';
 import './index.sass';
 
-export type Provider = 'codex' | 'cursor' | 'hermes';
+export type Provider = 'codex' | 'grok' | 'hermes';
 export type Settings = { provider: Provider, bridgeUrl: string, bridgeToken: string, cwd: string };
 export type ResumeInfo = { provider: Provider, sessionId: string };
 
@@ -15,19 +15,28 @@ function resumeSettingsKey(resume: ResumeInfo): string {
   return `resume:${resume.provider}:${resume.sessionId}`;
 }
 
+function normalizeProvider(provider: string): Provider {
+  return provider === 'cursor' ? 'grok' : provider as Provider;
+}
+
 export function resolveResume(resume: ResumeInfo | null, provider: Provider): ResumeInfo | null {
-  return resume && resume.provider === provider ? resume : null;
+  if (!resume) { return null; }
+  const normalized = normalizeProvider(resume.provider);
+  return normalized === provider ? {...resume, provider: normalized} : null;
 }
 
 export async function agentRunSettings(api: PluginApi, resume: ResumeInfo | null): Promise<Settings> {
   const settings = await getSettings(api);
   if (!resume) { return settings; }
-  const saved = await api.getData(resumeSettingsKey(resume));
-  return {...settings, provider: resume.provider, cwd: saved ? saved.cwd : settings.cwd};
+  const normalized = normalizeProvider(resume.provider);
+  const saved = await api.getData(resumeSettingsKey({provider: normalized, sessionId: resume.sessionId}))
+    || await api.getData(`resume:cursor:${resume.sessionId}`);
+  return {...settings, provider: normalized, cwd: saved ? saved.cwd : settings.cwd};
 }
 
 const pluginName = 'LLM Agent';
-export const resumePattern = /^Agent resume \[(codex|cursor|hermes):(.+?)\](?: · (done|error))?$/;
+// 'cursor' is accepted for legacy resume lines; new lines are written as 'grok'.
+export const resumePattern = /^Agent resume \[(codex|grok|cursor|hermes):(.+?)\](?: · (done|error))?$/;
 export const llmAgentMappings = {'llm-agent-run': [['ctrl+A'], ['meta+A']]};
 
 export function agentResumeLine(provider: Provider, sessionId: string, code: number): string {
@@ -70,7 +79,7 @@ async function getSettings(api: PluginApi): Promise<Settings> {
   });
   const saved = settings.provider;
   return {
-    provider: ['codex', 'cursor', 'hermes'].includes(saved) ? saved : 'codex',
+    provider: ['codex', 'grok', 'hermes'].includes(saved) ? saved : normalizeProvider(saved) === 'grok' ? 'grok' : 'codex',
     bridgeUrl: settings.bridgeUrl || 'ws://127.0.0.1:7331',
     bridgeToken: settings.bridgeToken || '',
     cwd: settings.cwd || '',
@@ -96,7 +105,7 @@ export function settingsDialog(settings: Settings, options: {disableProvider?: b
       form.appendChild(input);
     };
     const provider = document.createElement('select');
-    ['codex', 'cursor', 'hermes'].forEach((name) => {
+    ['codex', 'grok', 'hermes'].forEach((name) => {
       const option = document.createElement('option');
       option.value = name; option.textContent = `${name[0].toUpperCase()}${name.slice(1)}`;
       provider.appendChild(option);
@@ -162,7 +171,7 @@ async function findResumePath(path: Path, api: PluginApi): Promise<Path | null> 
 
 async function resumeFromPath(path: Path, api: PluginApi): Promise<ResumeInfo | null> {
   const match = (await api.session.document.getText(path.row)).match(resumePattern);
-  return match ? {provider: match[1] as Provider, sessionId: match[2]} : null;
+  return match ? {provider: normalizeProvider(match[1]), sessionId: match[2]} : null;
 }
 
 function promptText(text: string): string {
@@ -199,7 +208,7 @@ async function setText(api: PluginApi, path: Path, text: string): Promise<void> 
 registerPlugin({
   name: pluginName,
   author: 'Ivo Sele',
-  description: 'Run Codex, Cursor, or Hermes on the current node with resumable, streaming conversations. Keybind: Ctrl/Cmd-Shift-A.',
+  description: 'Run Codex, Grok, or Hermes on the current node with resumable, streaming conversations. Keybind: Ctrl/Cmd-Shift-A.',
 }, async (api) => {
   api.registerAction('llm-agent-configure', 'Configure the LLM Agent bridge and provider', async ({session}) => {
     const next = await settingsDialog(await getSettings(api));

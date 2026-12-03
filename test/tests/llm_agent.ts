@@ -22,18 +22,30 @@ describe('LLM Agent plugin', function() {
     const data: {[key: string]: any} = {
       settings,
       'resume:hermes:older-session': {cwd: '/original'},
-      'resume:cursor:older-session': {cwd: ''},
+      'resume:grok:older-session': {cwd: ''},
     };
     const api = {getData: async (key: string) => data[key]} as PluginApi;
     assert.deepEqual(await agentRunSettings(api, null), settings);
     assert.deepEqual(await agentRunSettings(api, {provider: 'hermes', sessionId: 'older-session'}), {
       ...settings, provider: 'hermes', cwd: '/original',
     });
-    assert.deepEqual(await agentRunSettings(api, {provider: 'cursor', sessionId: 'older-session'}), {
-      ...settings, provider: 'cursor', cwd: '',
+    assert.deepEqual(await agentRunSettings(api, {provider: 'grok', sessionId: 'older-session'}), {
+      ...settings, provider: 'grok', cwd: '',
     });
     assert.deepEqual(await agentRunSettings(api, {provider: 'hermes', sessionId: 'legacy-session'}), {
       ...settings, provider: 'hermes',
+    });
+  });
+
+  it('reads legacy cursor resume settings when no grok key exists', async function() {
+    const settings = {provider: 'codex', cwd: '/current', bridgeUrl: 'ws://localhost:7331', bridgeToken: 'current-token'};
+    const data: {[key: string]: any} = {
+      settings,
+      'resume:cursor:legacy-session': {cwd: '/original-legacy'},
+    };
+    const api = {getData: async (key: string) => data[key]} as PluginApi;
+    assert.deepEqual(await agentRunSettings(api, {provider: 'cursor' as any, sessionId: 'legacy-session'}), {
+      ...settings, provider: 'grok', cwd: '/original-legacy',
     });
   });
 
@@ -41,8 +53,18 @@ describe('LLM Agent plugin', function() {
     const resume = {provider: 'hermes' as const, sessionId: 'saved-session'};
     assert.deepEqual(resolveResume(resume, 'hermes'), resume);
     assert.equal(resolveResume(resume, 'codex'), null);
-    assert.equal(resolveResume(resume, 'cursor'), null);
+    assert.equal(resolveResume(resume, 'grok'), null);
     assert.equal(resolveResume(null, 'codex'), null);
+  });
+
+  it('migrates legacy cursor resume lines and settings to grok', function() {
+    const line = 'Agent resume [cursor:legacy-session] · done';
+    const match = line.match(resumePattern);
+    assert.ok(match);
+    assert.equal(match![1], 'cursor');
+    const legacy = {provider: 'cursor' as any, sessionId: 'legacy-session'};
+    assert.deepEqual(resolveResume(legacy, 'grok'), {provider: 'grok', sessionId: 'legacy-session'});
+    assert.equal(resolveResume(legacy, 'codex'), null);
   });
 
   it('includes descendants when only the selected node is an Agent resume node', async function() {
@@ -132,7 +154,7 @@ describe('LLM Agent plugin', function() {
   it('merges the final status into the resume line', function() {
     assert.equal(agentResumeLine('hermes', 'saved-session', 0), 'Agent resume [hermes:saved-session] · done');
     assert.equal(agentResumeLine('codex', 'sess-9', 1), 'Agent resume [codex:sess-9] · error');
-    assert.equal(agentResumeLine('cursor', 'sess-2', 7), 'Agent resume [cursor:sess-2] · error');
+    assert.equal(agentResumeLine('grok', 'sess-2', 7), 'Agent resume [grok:sess-2] · error');
     const line = agentResumeLine('hermes', 'saved-session', 0);
     const match = line.match(resumePattern);
     assert.ok(match);
@@ -245,21 +267,21 @@ describe('LLM Agent plugin', function() {
     ]);
   });
 
-  it('passes fresh Cursor sessions without a title flag and resumed sessions unchanged', function() {
-    // cursor-agent is Grok and has no --name/--title option. Fresh chats are titled
+  it('passes fresh Grok sessions without a title flag and resumed sessions unchanged', function() {
+    // The Grok Build CLI is invoked as `grok` and has no --name/--title option. Fresh chats are titled
     // by the app. --always-approve is required: a headless approval refusal closes
     // the session before the model answers.
     const fresh = commandFor({
-      type: 'run', requestId: 'r1', provider: 'cursor',
+      type: 'run', requestId: 'r1', provider: 'grok',
       prompt: 'Fix the failing tests\n- more details', cwd: '/tmp/repo', token: 't',
     });
-    assert.equal(fresh.command, 'cursor-agent');
+    assert.equal(fresh.command, 'grok');
     assert.deepEqual(fresh.args, [
       '-p', '--always-approve', '--output-format', 'stream-json',
       'Fix the failing tests\n- more details',
     ]);
     const resume = commandFor({
-      type: 'run', requestId: 'r2', provider: 'cursor', prompt: 'again', cwd: '/tmp/repo',
+      type: 'run', requestId: 'r2', provider: 'grok', prompt: 'again', cwd: '/tmp/repo',
       resumeId: 'session-123', token: 't',
     });
     assert.deepEqual(resume.args, [

@@ -4,7 +4,7 @@ import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import * as WebSocket from 'ws';
 
-type Provider = 'codex' | 'cursor' | 'hermes';
+type Provider = 'codex' | 'grok' | 'hermes';
 type RunMessage = {
   type: 'run',
   requestId: string,
@@ -33,17 +33,17 @@ export function commandFor(message: RunMessage): {command: string, args: Array<s
     // workspace-write can still protect .git and block commits.
     return {command: 'codex', args: ['exec', '--dangerously-bypass-approvals-and-sandbox', '--json', '-C', message.cwd, '-']};
   }
-  if (message.provider === 'cursor') {
-    // cursor-agent is Grok. A headless run that must ask for approval refuses the
+  if (message.provider === 'grok') {
+    // The Grok Build CLI is invoked as `grok`. A headless run that must ask for approval refuses the
     // tool and then closes the session ("stopped serving") before the model answers,
     // so the in-flight call is left interrupted. --always-approve lets the turn finish.
     // Deny rules and an admin lock on this mode still apply.
-    const cursorArgs = ['-p', '--always-approve', '--output-format', 'stream-json'];
+    const grokArgs = ['-p', '--always-approve', '--output-format', 'stream-json'];
     if (message.resumeId) {
-      cursorArgs.push('--resume', message.resumeId);
+      grokArgs.push('--resume', message.resumeId);
     }
-    cursorArgs.push(message.prompt);
-    return {command: 'cursor-agent', args: cursorArgs};
+    grokArgs.push(message.prompt);
+    return {command: 'grok', args: grokArgs};
   }
   const args = message.resumeId ? ['--resume', message.resumeId] : [];
   args.push('chat', '-q', message.prompt, '--format', 'stream-json');
@@ -58,7 +58,7 @@ function textFromEvent(provider: Provider, event: any): string {
   if (provider === 'hermes' && event.type === 'text') {
     return event.text || '';
   }
-  if (provider === 'cursor' && event.type === 'assistant') {
+  if (provider === 'grok' && event.type === 'assistant') {
     const content = event.message && event.message.content;
     if (Array.isArray(content)) {
       return content.filter((part: any) => part.type === 'text').map((part: any) => part.text || '').join('');
@@ -129,7 +129,7 @@ wss.on('connection', (socket) => {
       send({type: 'error', message: 'Invalid JSON request'});
       return;
     }
-    if (message.type !== 'run' || !['codex', 'cursor', 'hermes'].includes(message.provider)) {
+    if (message.type !== 'run' || !['codex', 'grok', 'hermes'].includes(message.provider)) {
       send({type: 'error', requestId: message.requestId, message: 'Unsupported agent request'});
       return;
     }
@@ -159,7 +159,7 @@ wss.on('connection', (socket) => {
     }
     let stdout = '';
     let stderr = '';
-    let finished = message.provider !== 'cursor';
+    let finished = message.provider !== 'grok';
     const processLine = (line: string) => {
       if (!line.trim()) { return; }
       try {

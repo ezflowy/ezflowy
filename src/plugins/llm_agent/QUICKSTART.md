@@ -23,7 +23,7 @@ the terminal) to open one directly.
 The plugin does not migrate older history or fill missing session titles.
 Hermes source classification and titles are separate: a visible saved session
 may still have no title. The `/resume` recent list shows only 10 sessions at
-a time. For Codex and Cursor history commands, see
+a time. For Codex and Grok history commands, see
 [Provider history and resume](README.md#provider-history-and-resume).
 
 ## 2. Start the agent bridge
@@ -107,10 +107,10 @@ Hermes stops because it needs information or permission, provide the answer in
 `Next prompt:` and resume the session. Configure an appropriately safe Hermes
 policy instead of launching it with blanket approval or force flags.
 
-Codex runs disable their sandbox and approval prompts. Cursor runs use
-`cursor-agent -p --always-approve --output-format stream-json` for the installed
-Grok CLI, including resumed turns. Without that flag, a headless approval
+Codex runs disable their sandbox and approval prompts. Grok runs use
+`grok -p --always-approve --output-format stream-json` for the installed
+Grok Build CLI, including resumed turns. Without that flag, a headless approval
 refusal can interrupt a tool call and end the process before the answer.
-Deny rules and administrator restrictions still apply. Cursor exits without a
+Deny rules and administrator restrictions still apply. Grok exits without a
 final `result` or `end` event are reported as failures, preserving partial text.
 Restart `npm run agent-server` after updating to activate these changes.

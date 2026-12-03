@@ -1,6 +1,6 @@
 # LLM Agent
 
-LLM Agent runs a local coding-agent CLI from the current outline node. It supports Codex, Cursor, and Hermes through the provider-neutral WebSocket bridge in `server/agent_server.ts`.
+LLM Agent runs a local coding-agent CLI from the current outline node. It supports Codex, Grok, and Hermes through the provider-neutral WebSocket bridge in `server/agent_server.ts`.
 
 ## Setup
 
@@ -56,29 +56,28 @@ codex resume SESSION_ID
 These options were checked against the installed CLI help. See the
 [Codex CLI reference](https://learn.chatgpt.com/docs/cli/reference).
 
-### Cursor
+### Grok
 
-The bridge starts `cursor-agent -p --always-approve --output-format stream-json`.
-Follow-ups add `--resume SESSION_ID`. `cursor-agent` is the Grok CLI. Without
-`--always-approve`, a tool that needs approval is refused and Grok then closes
-the session before the model answers, leaving that call interrupted. Deny rules
-and an admin lock on always-approve still apply. The CLI has no `--name` or
-`--title` option, so fresh chats are titled by the app. History and direct
-resume commands:
+The bridge starts `grok -p --always-approve --output-format stream-json`.
+Follow-ups add `--resume SESSION_ID`. Without `--always-approve`, a tool that
+needs approval is refused and Grok then closes the session before the model
+answers, leaving that call interrupted. Deny rules and an admin lock on
+always-approve still apply. The CLI has no `--name` or `--title` option, so
+fresh chats are titled by the app. History and direct resume commands:
 
 ```sh
-cursor-agent sessions list
-cursor-agent --resume SESSION_ID
+grok sessions list
+grok --resume SESSION_ID
 ```
 
-The bridge resolves `cursor-agent` through its own `PATH`; ensure the Grok
+The bridge resolves `grok` through its own `PATH`; ensure the Grok Build
 installation is available there. Restart `npm run agent-server` after updating
-the bridge. Cursor runs must emit a final `result` or `end` event; even an exit
+the bridge. Grok runs must emit a final `result` or `end` event; even an exit
 code of zero is reported as `Agent exited before answering` if neither arrives
 (or the bridge displays stderr when available). Partial output is preserved.
 The final event is parsed even without a trailing newline. This completion
-check applies only to Cursor; Codex and Hermes retain their existing exit handling.
-Visibility in the Cursor editor was not verified.
+check applies only to Grok; Codex and Hermes retain their existing exit handling.
+Visibility in the Grok editor was not verified.
 
 ### Hermes
 
@@ -97,8 +96,8 @@ title. See the [Hermes quickstart](QUICKSTART.md) for setup and recovery by ID.
 
 The selected node itself does not trigger descendant exclusion: selecting an `Agent resume` node includes its descendants unless another `Agent resume` node appears beneath it.
 
-The bridge runs each turn in the agent's structured, non-interactive mode and then exits the CLI process. Codex disables its own approval prompts, and Cursor (Grok) is started with `--always-approve`, because a headless Grok refusal closes the session before the model can answer. Deny rules still apply. Hermes does not auto-approve: if a turn needs a permission its policy does not grant, the refusal remains in the outline. Answer it in `Next prompt:` and resume the saved conversation. If Grok exits before it emits a final result, the bridge reports that early exit instead of treating it as a successful answer.
+The bridge runs each turn in the agent's structured, non-interactive mode and then exits the CLI process. Codex disables its own approval prompts, and Grok is started with `--always-approve`, because a headless Grok refusal closes the session before the model can answer. Deny rules still apply. Hermes does not auto-approve: if a turn needs a permission its policy does not grant, the refusal remains in the outline. Answer it in `Next prompt:` and resume the saved conversation. If Grok exits before it emits a final result, the bridge reports that early exit instead of treating it as a successful answer.
 
-Native mid-turn approval controls are a future protocol extension: Hermes gateway requests, Codex app-server requests, and Cursor ACP requests should be normalized to a bridge `request` event. The plugin can then add an `Agent request [...]` node with an editable `Answer:` child and send a matching `respond` event.
+Native mid-turn approval controls are a future protocol extension: Hermes gateway requests, Codex app-server requests, and Grok ACP requests should be normalized to a bridge `request` event. The plugin can then add an `Agent request [...]` node with an editable `Answer:` child and send a matching `respond` event.
 
 Each run only updates the status and response rows it created. It does not replace the prompt subtree, so editing other parts of the outline remains safe while an agent is running.
