@@ -175,10 +175,10 @@
 - Search-result breadcrumbs remain informational and non-clickable.
 - Verified on Node 22.22.2: `npm run verify` passed TSLint, TypeScript, and all 269 Mocha tests; ESLint on the changed component and `git diff --check` passed. Browser interaction was not independently checked.
 
-## Cursor session titles (2026-11-28)
+## Grok session titles (2026-11-28)
 
-- Fresh Cursor chats are titled "New Agent" by the Cursor app. A `--name` flag was briefly added for fresh invocations, based on third-party docs; the installed CLI (2026.11.22, at `/Users/ivo.sele/.local/bin/cursor-agent`) has no such flag — it is silently ignored — so the flag was removed. Chat titles cannot be set from the bridge today.
-- The bridge spawns `cursor-agent` via its own `PATH`, which does not include the installed binary's directory; the Cursor chat path in the bridge is unverified. Regression test in `test/tests/llm_agent.ts` asserts fresh invocations carry no title flag.
+- Fresh Grok (formerly Cursor) chats are titled "New Agent" by the Grok app. A `--name` flag was briefly added for fresh invocations, based on third-party docs; the installed CLI (2026.11.22, at `/Users/ivo.sele/.local/bin/cursor-agent`, now invoked as `grok`) has no such flag — it is silently ignored — so the flag was removed. Chat titles cannot be set from the bridge today.
+- The bridge spawns `grok` via its own `PATH`; ensure the Grok Build installation is available there. The Grok chat path in the bridge was unverified at the time. Regression test in `test/tests/llm_agent.ts` asserts fresh invocations carry no title flag.
 
 ## LLM Agent streaming render fix (2026-11-28)
 
@@ -195,7 +195,7 @@
 
 - The per-run dialog pick is now authoritative for new sessions: `provider` comes from `settings.provider` (the dialog's pick), and resume is only applied when `resume.provider === provider` (exported `resolveResume`, also guards stale paths).
 - While resuming, the Agent combo is read-only (`settingsDialog(settings, {disableProvider: true})`): disabled select plus a hint line, focus moves to the bridge URL field, and the saved session always uses the provider that created it. Saving a resume no longer overwrites the configured default provider — the saved settings keep the previously configured default while the runtime resume uses the session provider.
-- `getSettings` now validates the saved provider: values outside `['codex','cursor','hermes']` fall back to `codex` instead of submitting an empty provider to the bridge.
+- `getSettings` now validates the saved provider: values outside `['codex','grok','hermes']` fall back to `codex` instead of submitting an empty provider to the bridge (legacy `cursor` values normalize to `grok`).
 - `settingsDialog` and the `Provider`/`Settings`/`ResumeInfo` types are exported; regression coverage in `test/tests/llm_agent.ts` uses jsdom (no type declarations — required via `require` with a tslint disable) for a fresh-session pick (hermes → codex) and the read-only resumed-provider case, plus `resolveResume` unit tests.
 - Validation under Node 22.22.2: `npm run verify` passed (TSLint, TypeScript, 289 Mocha tests — one pre-existing unrelated line_repaint failure, also failing on the clean tree); targeted ESLint clean; `git diff --check` clean. Live browser behavior was not independently tested.
 
@@ -264,18 +264,18 @@
 
 Upstream (phaze9/vimflowy PR #3, merged as f4b2d3a) carries the same promiseDebounce hardening — the fork's section subsumes it; the row-level edit-lock fix remains fork-only.
 
-## Cursor session titles
+## Grok session titles
 
 - Same as above (2026-11-28 section): the `--name` flag was removed because the installed CLI (2026.11.22) does not support it; chat titles cannot be set from the bridge. See that section for the full history.
 
-## Cursor / Grok headless approval interruption (2026-12-03)
+## Grok headless approval interruption (2026-12-03)
 
-- Applied `/Users/Shared/ezflowy-cursor-always-approve.patch` from the other macOS account, with corrections described below. The installed `cursor-agent` reports Grok Build 2.0.7.
+- Applied `/Users/Shared/ezflowy-cursor-always-approve.patch` from the other macOS account, with corrections described below. The installed `cursor-agent` (now invoked as `grok`) reports Grok Build 2.0.7.
 - The user supplied the other account's analysis of session `b26db9d7-eb7d-49ca-910c-371bb78ee409`: headless tool approval was refused, the session stopped mid-call, and the process exited zero without a final result. Keeping stdin open did not help; `--always-approve` allowed completion. Those private session logs were not independently accessible from this account.
-- Fresh and resumed Cursor invocations now include `--always-approve`. Deny rules and administrator restrictions still apply. Stdin handling is unchanged.
-- `turnFinished` recognizes `result` and `end`; `settleRun` turns a zero exit without completion into a failure, using stderr or `Agent exited before answering`. The completion requirement is scoped to Cursor so successful Codex and Hermes turns are not rejected. The shared line parser also handles a final JSON event without a trailing newline.
+- Fresh and resumed Grok invocations now include `--always-approve`. Deny rules and administrator restrictions still apply. Stdin handling is unchanged.
+- `turnFinished` recognizes `result` and `end`; `settleRun` turns a zero exit without completion into a failure, using stderr or `Agent exited before answering`. The completion requirement is scoped to Grok so successful Codex and Hermes turns are not rejected. The shared line parser also handles a final JSON event without a trailing newline.
 - Updated plugin README and quickstart with provider approval behavior, Grok history commands, completion handling, and bridge restart instructions. Removed obsolete machine-specific PATH claims from the README.
-- Verified under Node 22.22.2: `npm run verify` passed (332 tests), targeted ESLint passed, and `git diff --check` passed. Regression tests cover fresh/resumed Cursor flags and early-exit settlement. A live Grok tool run was not repeated in this account. Restart `npm run agent-server` to load the updated bridge.
+- Verified under Node 22.22.2: `npm run verify` passed (332 tests), targeted ESLint passed, and `git diff --check` passed. Regression tests cover fresh/resumed Grok flags and early-exit settlement. A live Grok tool run was not repeated in this account. Restart `npm run agent-server` to load the updated bridge.
 
 ## Cursor → Grok rename (2026-12-03)
 
