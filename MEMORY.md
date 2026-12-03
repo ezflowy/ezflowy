@@ -35,7 +35,7 @@
 - Prompt serialization uses `buildAgentPrompt`: include the selected node and all descendants in outline order as nested list items, including collapsed descendants. Strip `Next prompt:` or `Answer:` from the selected node's text.
 - If any descendant starts with `Agent resume` or `Agent status`, send only the selected node's text and exclude all descendants. The selected node itself does not trigger this rule: selecting the only `Agent resume` node includes all its descendants. Follow-ups still use the selected node's or nearest ancestor's saved provider session.
 - Verification on 2026-11-16: `npm run verify` passed with 270 tests and targeted ESLint passed for prompt serialization. An additional selected-resume regression test subsequently passed with all 6 LLM Agent tests.
-- Permission requests are not auto-approved. The initial implementation uses safe turn-based follow-ups; native mid-turn request/response support requires provider-specific Hermes gateway, Codex app-server, and Cursor ACP adapters.
+- Codex runs bypass sandboxing and approval prompts; Cursor/Grok runs use `--always-approve` (see the 2026-12-03 section). Hermes does not auto-approve. Native mid-turn request/response support requires provider-specific adapters.
 - Start the bridge with `npm run agent-server`; configure its URL, token, working directory, and default provider through the LLM Agent plugin action.
 - The settings dialog now opens on every run, not just when the working directory or token was missing (first-run-only dialog removed on 2026-11-17): the run action always shows the prefilled dialog before running, canceling aborts the run, and submitted values are saved. `QUICKSTART.md` was updated to describe the per-run dialog.
 - The original leading-blank fix (2026-11-17) was incomplete: metadata events and split whitespace chunks could consume its one-shot state. Superseded by the per-run streaming filter and renderer filtering described below; restart the bridge after updating.
@@ -267,3 +267,12 @@ Upstream (phaze9/vimflowy PR #3, merged as f4b2d3a) carries the same promiseDebo
 ## Cursor session titles
 
 - Same as above (2026-11-28 section): the `--name` flag was removed because the installed CLI (2026.11.22) does not support it; chat titles cannot be set from the bridge. See that section for the full history.
+
+## Cursor / Grok headless approval interruption (2026-12-03)
+
+- Applied `/Users/Shared/ezflowy-cursor-always-approve.patch` from the other macOS account, with corrections described below. The installed `cursor-agent` reports Grok Build 2.0.7.
+- The user supplied the other account's analysis of session `b26db9d7-eb7d-49ca-910c-371bb78ee409`: headless tool approval was refused, the session stopped mid-call, and the process exited zero without a final result. Keeping stdin open did not help; `--always-approve` allowed completion. Those private session logs were not independently accessible from this account.
+- Fresh and resumed Cursor invocations now include `--always-approve`. Deny rules and administrator restrictions still apply. Stdin handling is unchanged.
+- `turnFinished` recognizes `result` and `end`; `settleRun` turns a zero exit without completion into a failure, using stderr or `Agent exited before answering`. The completion requirement is scoped to Cursor so successful Codex and Hermes turns are not rejected. The shared line parser also handles a final JSON event without a trailing newline.
+- Updated plugin README and quickstart with provider approval behavior, Grok history commands, completion handling, and bridge restart instructions. Removed obsolete machine-specific PATH claims from the README.
+- Verified under Node 22.22.2: `npm run verify` passed (332 tests), targeted ESLint passed, and `git diff --check` passed. Regression tests cover fresh/resumed Cursor flags and early-exit settlement. A live Grok tool run was not repeated in this account. Restart `npm run agent-server` to load the updated bridge.

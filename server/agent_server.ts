@@ -34,7 +34,11 @@ export function commandFor(message: RunMessage): {command: string, args: Array<s
     return {command: 'codex', args: ['exec', '--dangerously-bypass-approvals-and-sandbox', '--json', '-C', message.cwd, '-']};
   }
   if (message.provider === 'cursor') {
-    const cursorArgs = ['-p', '--output-format', 'stream-json'];
+    // cursor-agent is Grok. A headless run that must ask for approval refuses the
+    // tool and then closes the session ("stopped serving") before the model answers,
+    // so the in-flight call is left interrupted. --always-approve lets the turn finish.
+    // Deny rules and an admin lock on this mode still apply.
+    const cursorArgs = ['-p', '--always-approve', '--output-format', 'stream-json'];
     if (message.resumeId) {
       cursorArgs.push('--resume', message.resumeId);
     }
@@ -85,6 +89,20 @@ function progressFromEvent(event: any): string {
 function sessionFromEvent(event: any): string {
   return event.session_id || event.thread_id ||
     (event.type === 'thread.started' ? event.thread_id : '') || '';
+}
+
+// Grok's stream-json run ends with `result`. A headless approval refusal exits 0
+// without that line, after shutting the session down mid-tool.
+export function turnFinished(event: any): boolean {
+  return Boolean(event) && (event.type === 'result' || event.type === 'end');
+}
+
+export function settleRun(code: number | null, stderr: string, finished: boolean): {code: number, error: string} {
+  const exitCode = code == null ? 1 : code;
+  if (exitCode === 0 && !finished) {
+    return {code: 1, error: stderr.trim() || 'Agent exited before answering'};
+  }
+  return {code: exitCode, error: exitCode === 0 ? '' : stderr.trim()};
 }
 
 // Agents often start their reply with blank lines; an outline does not need them.
@@ -141,26 +159,29 @@ wss.on('connection', (socket) => {
     }
     let stdout = '';
     let stderr = '';
+    let finished = message.provider !== 'cursor';
+    const processLine = (line: string) => {
+      if (!line.trim()) { return; }
+      try {
+        const event = JSON.parse(line);
+        if (turnFinished(event)) { finished = true; }
+        const sessionId = sessionFromEvent(event);
+        if (sessionId) { send({type: 'session', requestId: message.requestId, sessionId}); }
+        const text = filterAgentText(textFromEvent(message.provider, event), textState);
+        if (text) { send({type: 'text', requestId: message.requestId, text}); }
+        const progress = progressFromEvent(event);
+        if (progress) { send({type: 'status', requestId: message.requestId, status: progress}); }
+        send({type: 'raw', requestId: message.requestId, event});
+      } catch (_error) {
+        const text = filterAgentText(`${line}\n`, textState);
+        if (text) { send({type: 'text', requestId: message.requestId, text}); }
+      }
+    };
     child.stdout.on('data', (chunk) => {
       stdout += chunk.toString();
       const lines = stdout.split('\n');
       stdout = lines.pop() || '';
-      lines.forEach((line) => {
-        if (!line.trim()) { return; }
-        try {
-          const event = JSON.parse(line);
-          const sessionId = sessionFromEvent(event);
-          if (sessionId) { send({type: 'session', requestId: message.requestId, sessionId}); }
-          const text = filterAgentText(textFromEvent(message.provider, event), textState);
-          if (text) { send({type: 'text', requestId: message.requestId, text}); }
-          const progress = progressFromEvent(event);
-          if (progress) { send({type: 'status', requestId: message.requestId, status: progress}); }
-          send({type: 'raw', requestId: message.requestId, event});
-        } catch (_error) {
-          const text = filterAgentText(`${line}\n`, textState);
-          if (text) { send({type: 'text', requestId: message.requestId, text}); }
-        }
-      });
+      lines.forEach(processLine);
     });
     child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
     child.on('error', (error) => {
@@ -169,11 +190,10 @@ wss.on('connection', (socket) => {
     child.on('close', (code) => {
       const match = stderr.match(/session_id:\s*([^\s]+)/i);
       if (match) { send({type: 'session', requestId: message.requestId, sessionId: match[1]}); }
-      const rest = filterAgentText(stdout, textState);
-      if (rest.trim()) { send({type: 'text', requestId: message.requestId, text: rest}); }
+      processLine(stdout);
+      const settled = settleRun(code, stderr, finished);
       send({
-        type: 'done', requestId: message.requestId, code: code == null ? 1 : code,
-        error: code === 0 ? '' : stderr.trim(),
+        type: 'done', requestId: message.requestId, code: settled.code, error: settled.error,
       });
       child = null;
     });

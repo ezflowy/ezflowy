@@ -102,7 +102,15 @@ continue the saved Hermes session.
 
 ## Permissions
 
-The bridge does not automatically approve commands or permission requests. If
+Hermes runs do not automatically approve commands or permission requests. If
 Hermes stops because it needs information or permission, provide the answer in
 `Next prompt:` and resume the session. Configure an appropriately safe Hermes
 policy instead of launching it with blanket approval or force flags.
+
+Codex runs disable their sandbox and approval prompts. Cursor runs use
+`cursor-agent -p --always-approve --output-format stream-json` for the installed
+Grok CLI, including resumed turns. Without that flag, a headless approval
+refusal can interrupt a tool call and end the process before the answer.
+Deny rules and administrator restrictions still apply. Cursor exits without a
+final `result` or `end` event are reported as failures, preserving partial text.
+Restart `npm run agent-server` after updating to activate these changes.

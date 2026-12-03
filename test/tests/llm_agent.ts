@@ -1,8 +1,5 @@
 import { strict as assert } from 'assert';
 import { agentResponseLines, filterAgentText, AgentTextState } from '../../src/shared/agent_output';
-// jsdom ships no type declarations; use it loosely.
-// tslint:disable-next-line:no-var-requires
-const { JSDOM } = require('jsdom');
 import { DocumentStore } from '../../src/assets/ts/datastore';
 import Document from '../../src/assets/ts/document';
 import Path from '../../src/assets/ts/path';
@@ -13,7 +10,11 @@ import {
   resolveResume, resumePattern, settingsDialog,
 } from '../../src/plugins/llm_agent';
 import { blockText } from '../../src/shared/outline_format';
-import { commandFor, stripLeadingBlankLines } from '../../server/agent_server';
+import { commandFor, settleRun, stripLeadingBlankLines, turnFinished } from '../../server/agent_server';
+
+// jsdom ships no type declarations; use it loosely.
+// tslint:disable-next-line:no-var-requires
+const { JSDOM } = require('jsdom');
 
 describe('LLM Agent plugin', function() {
   it('prefills resume settings from the session while retaining current bridge credentials', async function() {
@@ -245,16 +246,16 @@ describe('LLM Agent plugin', function() {
   });
 
   it('passes fresh Cursor sessions without a title flag and resumed sessions unchanged', function() {
-    // The installed cursor-agent (2026.11.22) has no --name/--title option; fresh
-    // chats are titled by the app, not by the CLI. Fresh invocations must therefore
-    // carry no title flag.
+    // cursor-agent is Grok and has no --name/--title option. Fresh chats are titled
+    // by the app. --always-approve is required: a headless approval refusal closes
+    // the session before the model answers.
     const fresh = commandFor({
       type: 'run', requestId: 'r1', provider: 'cursor',
       prompt: 'Fix the failing tests\n- more details', cwd: '/tmp/repo', token: 't',
     });
     assert.equal(fresh.command, 'cursor-agent');
     assert.deepEqual(fresh.args, [
-      '-p', '--output-format', 'stream-json',
+      '-p', '--always-approve', '--output-format', 'stream-json',
       'Fix the failing tests\n- more details',
     ]);
     const resume = commandFor({
@@ -262,8 +263,22 @@ describe('LLM Agent plugin', function() {
       resumeId: 'session-123', token: 't',
     });
     assert.deepEqual(resume.args, [
-      '-p', '--output-format', 'stream-json', '--resume', 'session-123', 'again',
+      '-p', '--always-approve', '--output-format', 'stream-json', '--resume', 'session-123', 'again',
     ]);
+  });
+
+  it('treats a headless exit with no final result as a failure', function() {
+    assert.equal(turnFinished({type: 'result', subtype: 'success'}), true);
+    assert.equal(turnFinished({type: 'end', stopReason: 'end_turn'}), true);
+    assert.equal(turnFinished({type: 'assistant'}), false);
+    assert.deepEqual(
+      settleRun(0, 'permission required: folder list was not run\n', false),
+      {code: 1, error: 'permission required: folder list was not run'},
+    );
+    assert.deepEqual(settleRun(0, '', false), {code: 1, error: 'Agent exited before answering'});
+    assert.deepEqual(settleRun(0, 'ignored', true), {code: 0, error: ''});
+    assert.deepEqual(settleRun(2, 'boom', true), {code: 2, error: 'boom'});
+    assert.deepEqual(settleRun(null, '', true), {code: 1, error: ''});
   });
 });
 

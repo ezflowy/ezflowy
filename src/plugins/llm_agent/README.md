@@ -58,23 +58,27 @@ These options were checked against the installed CLI help. See the
 
 ### Cursor
 
-The bridge starts `cursor-agent -p --output-format stream-json`. Follow-ups
-add `--resume SESSION_ID`. The installed CLI (2026.11.22) has no `--name` or
-`--title` option, so fresh chats are always titled "New Agent" by the app —
-the flag is silently ignored, not honored. Cursor documents history and direct
+The bridge starts `cursor-agent -p --always-approve --output-format stream-json`.
+Follow-ups add `--resume SESSION_ID`. `cursor-agent` is the Grok CLI. Without
+`--always-approve`, a tool that needs approval is refused and Grok then closes
+the session before the model answers, leaving that call interrupted. Deny rules
+and an admin lock on always-approve still apply. The CLI has no `--name` or
+`--title` option, so fresh chats are titled by the app. History and direct
 resume commands:
 
 ```sh
-cursor-agent ls
+cursor-agent sessions list
 cursor-agent --resume SESSION_ID
 ```
 
-The installed CLI lives at `/Users/ivo.sele/.local/bin/cursor-agent` and is not
-on the bridge's `PATH` (the bridge resolves `cursor-agent` through its own
-`PATH`, which does not include that directory). Local persistence and history
-visibility remain unverified; if the bridge is meant to use Cursor, the binary
-must be on its `PATH`. This describes CLI history; visibility in the Cursor
-editor was not verified.
+The bridge resolves `cursor-agent` through its own `PATH`; ensure the Grok
+installation is available there. Restart `npm run agent-server` after updating
+the bridge. Cursor runs must emit a final `result` or `end` event; even an exit
+code of zero is reported as `Agent exited before answering` if neither arrives
+(or the bridge displays stderr when available). Partial output is preserved.
+The final event is parsed even without a trailing newline. This completion
+check applies only to Cursor; Codex and Hermes retain their existing exit handling.
+Visibility in the Cursor editor was not verified.
 
 ### Hermes
 
@@ -93,8 +97,8 @@ title. See the [Hermes quickstart](QUICKSTART.md) for setup and recovery by ID.
 
 The selected node itself does not trigger descendant exclusion: selecting an `Agent resume` node includes its descendants unless another `Agent resume` node appears beneath it.
 
-The bridge deliberately does not auto-approve commands. It runs each turn in the agent's structured, non-interactive mode and then exits the CLI process. If an agent needs information or a permission its policy does not grant, its request or refusal remains in the outline. Answer it in `Next prompt:` and resume the saved conversation.
+The bridge runs each turn in the agent's structured, non-interactive mode and then exits the CLI process. Codex disables its own approval prompts, and Cursor (Grok) is started with `--always-approve`, because a headless Grok refusal closes the session before the model can answer. Deny rules still apply. Hermes does not auto-approve: if a turn needs a permission its policy does not grant, the refusal remains in the outline. Answer it in `Next prompt:` and resume the saved conversation. If Grok exits before it emits a final result, the bridge reports that early exit instead of treating it as a successful answer.
 
-Native mid-turn approval controls are a future protocol extension: Hermes gateway requests, Codex app-server requests, and Cursor ACP requests should be normalized to a bridge `request` event. The plugin can then add an `Agent request [...]` node with an editable `Answer:` child and send a matching `respond` event. Until that exists, use each provider's configured safe policy; do not run the bridge with blanket approval or force flags merely to avoid a prompt.
+Native mid-turn approval controls are a future protocol extension: Hermes gateway requests, Codex app-server requests, and Cursor ACP requests should be normalized to a bridge `request` event. The plugin can then add an `Agent request [...]` node with an editable `Answer:` child and send a matching `respond` event.
 
 Each run only updates the status and response rows it created. It does not replace the prompt subtree, so editing other parts of the outline remains safe while an agent is running.
